@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gymforfree-v1';
+const CACHE_NAME = 'gymforfree-v2';
 const PRECACHE_URLS = [
   './',
   't.webp',

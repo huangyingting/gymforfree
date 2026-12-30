@@ -153,9 +153,7 @@ export function HeroAnatomy({
     const isLite =
       window.innerWidth <= 900 ||
       ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
-    const modelUrl = assetUrl(isLite ? 'wm.glb' : 'w.glb');
-    const colorUrl = assetUrl(isLite ? 'c2.webp' : 'c4.webp');
-    const heightUrl = assetUrl(isLite ? 'h2.webp' : 'h4.webp');
+    const modelUrl = assetUrl('athlete.glb');
 
     createFigureEngine(canvas, modelUrl, {
       small: isLite,
@@ -184,17 +182,10 @@ export function HeroAnatomy({
         }
         localEngine = engine;
         engineRef.current = engine;
-        engine.setGreyscale(true);
         engine.select(selectedMuscle);
         engine.viewAngle(MUSCLES[selectedMuscle].viewAngle);
         updateFraming(engine, Boolean(activeExerciseId), false, guidedActive);
         setReady(true);
-
-        window.setTimeout(() => {
-          if (!cancelled) {
-            void engine.loadHdTextures(colorUrl, heightUrl).catch(() => {});
-          }
-        }, isLite ? 500 : 60);
       })
       .catch(() => {
         if (!cancelled) {
