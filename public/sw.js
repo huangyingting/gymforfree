@@ -1,8 +1,9 @@
-const CACHE_NAME = 'gymforfree-v2';
+const CACHE_NAME = 'gymforfree-v4';
 const PRECACHE_URLS = [
   './',
   't.webp',
-  'f/a.woff2',
+  't-anatomy.webp',
+  'data/form-lab-catalog.json',
   'f/n.woff2',
   'f/nb.woff2',
   'icon.svg',

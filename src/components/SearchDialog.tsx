@@ -3,12 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EXERCISES } from '@/data/exercises';
 import { EQUIPMENT_LABELS, MUSCLE_IDS, MUSCLES } from '@/data/muscles';
+import { TRAINING_SPLITS, type FormLabCatalogItem } from '@/data/programs';
 import { READING_RESOURCES } from '@/data/resources';
 import type { MuscleId } from '@/types/gym';
 
 export type SearchAction =
   | { kind: 'muscle'; id: MuscleId }
   | { kind: 'exercise'; id: string }
+  | { kind: 'formlab'; id: string }
+  | { kind: 'split'; id: string }
   | { kind: 'resource'; index: number };
 
 interface SearchEntry {
@@ -20,14 +23,15 @@ interface SearchEntry {
 
 interface SearchDialogProps {
   open: boolean;
+  formLabCatalog: FormLabCatalogItem[];
   onClose: () => void;
   onSelect: (action: SearchAction) => void;
 }
 
-const ALL_ENTRIES: SearchEntry[] = [
+const STATIC_ENTRIES: SearchEntry[] = [
   ...MUSCLE_IDS.map((id) => ({
     title: MUSCLES[id].name,
-    subtitle: 'Muscle',
+    subtitle: 'Muscle · 3D Studio',
     searchText: `${MUSCLES[id].name} ${MUSCLES[id].description}`.toLowerCase(),
     action: { kind: 'muscle', id } as SearchAction,
   })),
@@ -37,6 +41,12 @@ const ALL_ENTRIES: SearchEntry[] = [
     searchText: `${ex.name} ${MUSCLES[ex.primaryMuscle].name} ${EQUIPMENT_LABELS[ex.equipment]} ${ex.cue}`.toLowerCase(),
     action: { kind: 'exercise', id: ex.id } as SearchAction,
   })),
+  ...TRAINING_SPLITS.map((sp) => ({
+    title: sp.title,
+    subtitle: `Curated Split · ${sp.days} · ${sp.place}`,
+    searchText: `${sp.title} ${sp.days} ${sp.place} ${sp.goal} ${sp.desc}`.toLowerCase(),
+    action: { kind: 'split', id: sp.id } as SearchAction,
+  })),
   ...READING_RESOURCES.map((res, index) => ({
     title: res.title,
     subtitle: `${res.publisher} · ${res.category}`,
@@ -45,19 +55,34 @@ const ALL_ENTRIES: SearchEntry[] = [
   })),
 ];
 
-export function SearchDialog({ open, onClose, onSelect }: SearchDialogProps) {
+export function SearchDialog({
+  open,
+  formLabCatalog,
+  onClose,
+  onSelect,
+}: SearchDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
 
+  const allEntries = useMemo<SearchEntry[]>(() => {
+    const labEntries: SearchEntry[] = formLabCatalog.map((item) => ({
+      title: item.name,
+      subtitle: `3D Form Lab · ${item.muscles[0]?.name ?? 'Movement'} · ${item.mistakes.length} mistake${item.mistakes.length === 1 ? '' : 's'}`,
+      searchText: `${item.name} ${item.muscles.map((m) => m.name).join(' ')} form lab mistake`.toLowerCase(),
+      action: { kind: 'formlab', id: item.id },
+    }));
+    return [...STATIC_ENTRIES, ...labEntries];
+  }, [formLabCatalog]);
+
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (q ? ALL_ENTRIES.filter((e) => e.searchText.includes(q)) : ALL_ENTRIES).slice(
+    return (q ? allEntries.filter((e) => e.searchText.includes(q)) : allEntries).slice(
       0,
-      14
+      16
     );
-  }, [query]);
+  }, [query, allEntries]);
 
   useEffect(() => {
     const dlg = dialogRef.current;
@@ -114,7 +139,7 @@ export function SearchDialog({ open, onClose, onSelect }: SearchDialogProps) {
           setActiveIndex(0);
         }}
         onKeyDown={handleKeyDown}
-        placeholder="Search muscles, exercises, guides"
+        placeholder="Search 684 3D clips, muscles, splits, guides"
         autoComplete="off"
         spellCheck={false}
       />

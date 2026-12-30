@@ -44,7 +44,10 @@ export interface FigureCameraState {
   fx?: number | null;
 }
 
+export type FigureModelKind = 'athlete' | 'anatomy';
+
 export interface FigureEngineOptions {
+  modelKind?: FigureModelKind;
   small?: boolean;
   keep?: boolean;
   manual?: boolean;
@@ -182,11 +185,13 @@ export async function createFigureEngine(
       ? Math.min(window.devicePixelRatio, isSmall ? 2 : 2.5)
       : 1.5;
 
+  const isAnatomy = options.modelKind === 'anatomy';
+
   renderer.setPixelRatio(pixelRatio);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = isAnatomy ? 0.8 : 1.05;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(24, 1, 0.1, 30);
@@ -194,7 +199,7 @@ export async function createFigureEngine(
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
   scene.environment = envTarget.texture;
-  scene.environmentIntensity = 0.65;
+  scene.environmentIntensity = isAnatomy ? 0.42 : 0.62;
 
   const lightRig = new THREE.Group();
   scene.add(lightRig);
@@ -212,9 +217,15 @@ export async function createFigureEngine(
     return light;
   };
 
-  const keyLight = addLight('#fff5ea', 2.25, 1.5, 2.7, 3.1);
+  const keyLight = addLight(
+    isAnatomy ? '#fff3e2' : '#fff6ed',
+    isAnatomy ? 2.7 : 2.35,
+    1.6,
+    2.8,
+    3.1
+  );
   lightRig.add(keyLight.target);
-  keyLight.target.position.set(0, 0.95, 0);
+  keyLight.target.position.set(0, isAnatomy ? 0.85 : 0.95, 0);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.setScalar(isSmall ? 1024 : 2048);
   Object.assign(keyLight.shadow.camera, {
@@ -229,9 +240,14 @@ export async function createFigureEngine(
   keyLight.shadow.bias = -0.0004;
   keyLight.shadow.radius = 3;
 
-  addLight('#d8e6ff', 1.65, -2.8, 2.1, -2.2);
-  addLight('#ffe4c4', 1.15, 2.6, 1.5, -2.4);
-  addLight('#fff8f0', 0.55, -1.8, 1.4, 2.4);
+  if (isAnatomy) {
+    addLight('#cfe0ff', 2.6, -3, 2, -2.4);
+    addLight('#ffe0b0', 1.8, 3, 1.4, -2.6);
+  } else {
+    addLight('#d6e4ff', 1.75, -2.8, 2.2, -2.1);
+    addLight('#ffe0bf', 1.25, 2.6, 1.6, -2.3);
+    addLight('#fff8f2', 0.6, -1.8, 1.35, 2.4);
+  }
 
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
@@ -243,25 +259,26 @@ export async function createFigureEngine(
   modelPivot.add(gltf.scene);
   scene.add(rootGroup);
 
-  // Hide eyewear for athletic workout look and normalize character height to 1.70m at y=0
-  gltf.scene.traverse((obj) => {
-    if (obj.name && /glasses/i.test(obj.name)) {
-      obj.visible = false;
-    }
-  });
-  rootGroup.updateMatrixWorld(true);
-  const rawBounds = new THREE.Box3().setFromObject(gltf.scene);
-  const rawHeight = Math.max(0.1, rawBounds.max.y - rawBounds.min.y);
-  const normScale = 1.7 / rawHeight;
-  gltf.scene.scale.setScalar(normScale);
-  gltf.scene.position.set(0, -rawBounds.min.y * normScale, -0.035);
+  if (!isAnatomy) {
+    gltf.scene.traverse((obj) => {
+      if (obj.name && /glasses/i.test(obj.name)) {
+        obj.visible = false;
+      }
+    });
+    rootGroup.updateMatrixWorld(true);
+    const rawBounds = new THREE.Box3().setFromObject(gltf.scene);
+    const rawHeight = Math.max(0.1, rawBounds.max.y - rawBounds.min.y);
+    const normScale = 1.7 / rawHeight;
+    gltf.scene.scale.setScalar(normScale);
+    gltf.scene.position.set(0, -rawBounds.min.y * normScale, -0.025);
+  }
   rootGroup.updateMatrixWorld(true);
 
   const skinnedMeshes: THREE.SkinnedMesh[] = [];
   const highlightMeshes: THREE.SkinnedMesh[] = [];
   const faceMeshes: THREE.SkinnedMesh[] = [];
   const isHighlightPart = (name: string) =>
-    !/head|eye|teeth|hair|glasses|footwear|shoe/i.test(name);
+    !/hair|lash|eye|teeth|glasses|footwear|shoe/i.test(name);
 
   gltf.scene.traverse((obj) => {
     if ((obj as THREE.SkinnedMesh).isSkinnedMesh && obj.visible) {
@@ -270,7 +287,7 @@ export async function createFigureEngine(
       sm.castShadow = true;
       sm.receiveShadow = true;
       skinnedMeshes.push(sm);
-      if (isHighlightPart(sm.name)) {
+      if (isAnatomy || isHighlightPart(sm.name)) {
         highlightMeshes.push(sm);
       }
       if (sm.morphTargetDictionary && sm.morphTargetInfluences) {
@@ -281,17 +298,6 @@ export async function createFigureEngine(
 
   if (skinnedMeshes.length === 0) {
     throw new Error('Character model is missing a SkinnedMesh.');
-  }
-
-  // Subtle friendly smile at rest
-  for (const fm of faceMeshes) {
-    const dict = fm.morphTargetDictionary!;
-    const inf = fm.morphTargetInfluences!;
-    if (dict.mouthSmile !== undefined) inf[dict.mouthSmile] = 0.24;
-    if (dict.mouthSmileLeft !== undefined) inf[dict.mouthSmileLeft] = 0.22;
-    if (dict.mouthSmileRight !== undefined) inf[dict.mouthSmileRight] = 0.22;
-    if (dict.cheekSquintLeft !== undefined) inf[dict.cheekSquintLeft] = 0.1;
-    if (dict.cheekSquintRight !== undefined) inf[dict.cheekSquintRight] = 0.1;
   }
 
   const uniforms: Record<string, { value: unknown }> = {
@@ -305,118 +311,14 @@ export async function createFigureEngine(
     uMap: { value: 0 },
     uFx: { value: 0 },
     uLv: { value: new Array(19).fill(0) },
+    uAmp: { value: 0.0155 },
   };
 
-  // Compute rest-pose normalized anatomy coordinates on body & activewear meshes
-  // and inject smooth glowing muscle highlight shader without disturbing natural look.
   const tmpVec = v3();
-  const REST_Y_SHIFT = -0.025;
-  const REST_Z_SHIFT = -0.015;
   let primaryMaterial: THREE.Material = skinnedMeshes[0].material as THREE.Material;
-
-  for (const sm of highlightMeshes) {
-    const geom = sm.geometry;
-    const count = geom.attributes.position.count;
-    const restPos = new Float32Array(count * 3);
-
-    for (let i = 0; i < count; i++) {
-      sm.getVertexPosition(i, tmpVec);
-      tmpVec.applyMatrix4(sm.matrixWorld);
-      restPos[i * 3] = tmpVec.x;
-      restPos[i * 3 + 1] = tmpVec.y + REST_Y_SHIFT;
-      restPos[i * 3 + 2] = tmpVec.z + REST_Z_SHIFT;
-    }
-    geom.setAttribute('aRest', new THREE.BufferAttribute(restPos, 3));
-
-    const mat = sm.material as THREE.MeshStandardMaterial;
-    if (mat.map) mat.map.anisotropy = 8;
-    primaryMaterial = mat;
-
-    mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, uniforms);
-
-      shader.vertexShader = shader.vertexShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-attribute vec3 aRest;
-varying vec3 vR;
-varying vec3 vRN;`
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-vR = aRest;
-vRN = normal;`
-        );
-
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-varying vec3 vR;
-varying vec3 vRN;
-uniform float uSel, uHov, uT, uDim, uGr, uEf, uMap;
-uniform float uLv[19];
-uniform float uSec[4];
-${MUSCLE_REGION_GLSL}`
-        )
-        .replace(
-          '#include <map_fragment>',
-          `#include <map_fragment>
- vec3 rn = normalize(vRN);
- float hit = 0., sec = 0., hv = 0., lvS = 0.;
- for (int q = 0; q < ${isSmall ? 5 : 9}; q++) {
-   float a = float(q) * 2.4;
-   float rr = .0085 * sqrt(float(q) / 8.);
-   float g = region(vR.x + cos(a) * rr, vR.y + sin(a) * rr, vR.z + cos(a * 1.7) * rr * .6, rn.z);
-   if (g > 0.) {
-     if (abs(g - uSel) < .5) hit += 1.;
-     if (abs(g - uHov) < .5) hv += 1.;
-     for (int i = 0; i < 4; i++) {
-       if (uSec[i] > 0. && abs(g - uSec[i]) < .5) { sec += 1.; break; }
-     }
-     lvS += uLv[int(g + .5)];
-   }
- }
- float nq = ${isSmall ? '5.' : '9.'};
- hit /= nq; sec /= nq; hv /= nq; lvS /= nq;
- float pul = uEf < 0. ? .84 + .16 * sin(uT * 2.6) : .45 + .65 * uEf;
- if (uMap > .5) { hit = smoothstep(.0, .18, lvS); sec = 0.; pul = .32 + .85 * lvS; }
-
- vec3 priCol = vec3(1.0, 0.065, 0.14);
- vec3 secCol = vec3(1.0, 0.24, 0.045);
- vec3 hovCol = vec3(1.0, 0.34, 0.26);
- vec3 baseCol = diffuseColor.rgb;
- float baseLum = clamp(dot(baseCol, vec3(.299, .587, .114)), .08, .92);
- float shade = 0.58 + baseLum * 0.95;
-
- // Keep non-selected parts crisp & natural; softly lift selected muscles with crimson-coral glow
- diffuseColor.rgb = baseCol * mix(1.0, 0.88, uDim * (1. - hit) * (1. - sec * .5));
- float priMix = hit * mix(.68, .44 + .38 * min(1., pul), step(.5, uMap) + step(0., uEf) * (1. - step(.5, uMap)));
- diffuseColor.rgb = mix(diffuseColor.rgb, priCol * shade, priMix);
- diffuseColor.rgb = mix(diffuseColor.rgb, secCol * shade, sec * (1. - hit) * .48);
- diffuseColor.rgb = mix(diffuseColor.rgb, hovCol * shade, hv * (1. - hit) * .38);
- float glow = hit * pul;`
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
- float fr = pow(1. - saturate(dot(normalize(vViewPosition), normal)), 2.5);
- totalEmissiveRadiance += priCol * glow * (0.26 + 0.24 * fr) + secCol * sec * (1. - hit) * 0.10;`
-        );
-    };
-    mat.customProgramCacheKey = () => `athlete-muscle-${isSmall ? 'sm' : 'lg'}`;
-    mat.needsUpdate = true;
-  }
-
-  // Keep natural non-highlight materials crisp with anisotropic filtering
-  for (const sm of skinnedMeshes) {
-    if (!isHighlightPart(sm.name)) {
-      const m = sm.material as THREE.MeshStandardMaterial;
-      if (m.map) m.map.anisotropy = 8;
-    }
-  }
+  let anatomyMaterial: THREE.MeshPhysicalMaterial | null = null;
+  let anatomyOriginalMap: THREE.Texture | null = null;
+  let anatomySkinnedMesh: THREE.SkinnedMesh | null = null;
 
   // Floor radial AO shadow + real shadow receiver
   const shadowCanvas = document.createElement('canvas');
@@ -451,7 +353,7 @@ ${MUSCLE_REGION_GLSL}`
   floorShadow.renderOrder = 1;
   scene.add(floorShadow);
 
-  // Skeleton rest pose & 2-bone IK chains
+  // Skeleton discovery + canonical bone alias mapping (supports w.glb, UE Mannequin, and Mixamo rigs)
   const bones: Record<string, THREE.Bone> = {};
   gltf.scene.traverse((obj) => {
     if ((obj as THREE.Bone).isBone) {
@@ -459,100 +361,613 @@ ${MUSCLE_REGION_GLSL}`
     }
   });
 
+  const BONE_ALIASES: Record<string, string[]> = {
+    Hips: ['pelvis'],
+    Spine02: ['spine_01'],
+    Spine01: ['spine_02'],
+    Spine: ['spine_03'],
+    neck: ['neck_01', 'Neck'],
+    Head: ['head'],
+    LeftShoulder: ['clavicle_l'],
+    RightShoulder: ['clavicle_r'],
+    LeftArm: ['upperarm_l'],
+    RightArm: ['upperarm_r'],
+    LeftForeArm: ['lowerarm_l'],
+    RightForeArm: ['lowerarm_r'],
+    LeftHand: ['hand_l'],
+    RightHand: ['hand_r'],
+    LeftUpLeg: ['thigh_l'],
+    RightUpLeg: ['thigh_r'],
+    LeftLeg: ['calf_l'],
+    RightLeg: ['calf_r'],
+    LeftFoot: ['foot_l'],
+    RightFoot: ['foot_r'],
+    LeftToeBase: ['ball_l'],
+    RightToeBase: ['ball_r'],
+  };
+  for (const [canon, alts] of Object.entries(BONE_ALIASES)) {
+    if (!bones[canon]) {
+      for (const alt of alts) {
+        if (bones[alt]) {
+          bones[canon] = bones[alt];
+          break;
+        }
+      }
+    }
+  }
+
   const restQuats: Record<string, THREE.Quaternion> = {};
   const restLocalQuats: Record<string, THREE.Quaternion> = {};
   const restPos: Record<string, THREE.Vector3> = {};
   for (const name of Object.keys(bones)) {
-    restQuats[name] = bones[name].getWorldQuaternion(new THREE.Quaternion());
-    restLocalQuats[name] = bones[name].quaternion.clone();
-    restPos[name] = bones[name].getWorldPosition(v3());
+    const bone = bones[name];
+    restQuats[name] = bone.getWorldQuaternion(new THREE.Quaternion());
+    restLocalQuats[name] = bone.quaternion.clone();
+    restPos[name] = bone.getWorldPosition(v3());
   }
 
-  // Dynamically derive hand basis & grip center from skeleton finger/hand joints
-  const handBasis: Record<string, HandBasis> = {};
-  const handGripCenter: Record<string, THREE.Vector3> = {};
-  for (const [side, sign] of [
-    ['Left', 1],
-    ['Right', -1],
-  ] as const) {
-    const handP = restPos[`${side}Hand`];
-    const forearmP = restPos[`${side}ForeArm`];
-    const midP = restPos[`${side}HandMiddle1`];
-    const idxP = restPos[`${side}HandIndex1`];
-    const pnkP = restPos[`${side}HandPinky1`];
-
-    const down = midP
-      ? v3().subVectors(midP, handP).normalize()
-      : v3().subVectors(handP, forearmP).normalize();
-
-    let palm: THREE.Vector3;
-    if (idxP && pnkP) {
-      const across = v3().subVectors(idxP, pnkP).normalize();
-      palm = v3().crossVectors(down, across).multiplyScalar(-sign).normalize();
-      if (palm.z < -0.25 && palm.x * -sign < 0) palm.negate();
-    } else {
-      palm = v3(-0.282 * sign, -0.023, 0.959);
-    }
-    palm.addScaledVector(down, -palm.dot(down)).normalize();
-
-    const thumbAxis = v3().crossVectors(down, palm).multiplyScalar(-1).normalize();
-    if (thumbAxis.x * sign < 0) thumbAxis.negate();
-
-    handBasis[side] = { u: thumbAxis, d: down, w: palm };
-    handGripCenter[side] = handP
-      .clone()
-      .addScaledVector(down, 0.085)
-      .addScaledVector(palm, 0.015);
-  }
-
-  // Resolve spine & neck names across standard Mixamo/RPM and legacy rigs
   const spineNames = bones.Spine1
     ? ['Spine', 'Spine1', 'Spine2']
     : ['Spine02', 'Spine01', 'Spine'];
-  const neckName = bones.Neck ? 'Neck' : 'neck';
+  const neckName = 'neck';
   const upperSpineName = spineNames[spineNames.length - 1];
 
-  // Collect finger bones for smooth articulated grip curling
+  const hipOffsetY = isAnatomy ? 0 : restPos.Hips.y - 0.93;
+  const footOffsetY = isAnatomy ? 0 : restPos.LeftFoot.y - 0.119;
+
+  const handBasis: Record<string, HandBasis> = {};
+  const handGripCenter: Record<string, THREE.Vector3> = {};
+
+  if (isAnatomy) {
+    // Original high-detail écorché anatomy setup (flex normals, fiber shader, procedural hand-grip morph)
+    const skinnedMesh = skinnedMeshes[0];
+    anatomySkinnedMesh = skinnedMesh;
+    const geometry = skinnedMesh.geometry;
+    const vertexCount = geometry.attributes.position.count;
+    const restPositions = new Float32Array(vertexCount * 3);
+
+    for (let i = 0; i < vertexCount; i++) {
+      skinnedMesh.getVertexPosition(i, tmpVec);
+      tmpVec.applyMatrix4(skinnedMesh.matrixWorld);
+      tmpVec.toArray(restPositions, i * 3);
+    }
+    geometry.setAttribute('aRest', new THREE.BufferAttribute(restPositions, 3));
+
+    const normalAttr = geometry.attributes.normal;
+    const colorAttr = geometry.attributes.color;
+    const indices = geometry.index!.array;
+    const weldedMap = new Map<number, number>();
+    const weldedIdx = new Uint32Array(vertexCount);
+    let weldedCount = 0;
+
+    for (let i = 0; i < vertexCount; i++) {
+      const hash =
+        Math.round(restPositions[i * 3] * 2e4) * 73e8 +
+        Math.round(restPositions[i * 3 + 1] * 2e4) * 91e3 +
+        Math.round(restPositions[i * 3 + 2] * 2e4);
+      let id = weldedMap.get(hash);
+      if (id === undefined) {
+        id = weldedCount++;
+        weldedMap.set(hash, id);
+      }
+      weldedIdx[i] = id;
+    }
+
+    const flexAmp = 0.0155;
+    const basePts = new Float32Array(weldedCount * 3);
+    const flexedPts = new Float32Array(weldedCount * 3);
+    const baseNrm = new Float32Array(weldedCount * 3);
+    const flexedNrm = new Float32Array(weldedCount * 3);
+    const regionIds = new Float32Array(vertexCount);
+    const flexNormalDelta = new Float32Array(vertexCount * 3);
+
+    for (let i = 0; i < vertexCount; i++) {
+      const wIdx = weldedIdx[i];
+      const disp = colorAttr.getY(i) * flexAmp;
+      for (let c = 0; c < 3; c++) {
+        basePts[wIdx * 3 + c] = restPositions[i * 3 + c];
+        flexedPts[wIdx * 3 + c] =
+          restPositions[i * 3 + c] + normalAttr.getComponent(i, c) * disp;
+      }
+      regionIds[i] = classifyMuscleRegion(
+        restPositions[i * 3],
+        restPositions[i * 3 + 1],
+        restPositions[i * 3 + 2],
+        normalAttr.getZ(i)
+      );
+    }
+
+    const computeWeldedNormals = (pts: Float32Array, out: Float32Array) => {
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = weldedIdx[indices[i]] * 3;
+        const b = weldedIdx[indices[i + 1]] * 3;
+        const c = weldedIdx[indices[i + 2]] * 3;
+        const abx = pts[b] - pts[a];
+        const aby = pts[b + 1] - pts[a + 1];
+        const abz = pts[b + 2] - pts[a + 2];
+        const acx = pts[c] - pts[a];
+        const acy = pts[c + 1] - pts[a + 1];
+        const acz = pts[c + 2] - pts[a + 2];
+        const nx = aby * acz - abz * acy;
+        const ny = abz * acx - abx * acz;
+        const nz = abx * acy - aby * acx;
+        for (const k of [a, b, c]) {
+          out[k] += nx;
+          out[k + 1] += ny;
+          out[k + 2] += nz;
+        }
+      }
+      for (let i = 0; i < weldedCount; i++) {
+        const len =
+          Math.hypot(out[i * 3], out[i * 3 + 1], out[i * 3 + 2]) || 1;
+        out[i * 3] /= len;
+        out[i * 3 + 1] /= len;
+        out[i * 3 + 2] /= len;
+      }
+    };
+
+    computeWeldedNormals(basePts, baseNrm);
+    computeWeldedNormals(flexedPts, flexedNrm);
+
+    for (let i = 0; i < vertexCount; i++) {
+      for (let c = 0; c < 3; c++) {
+        flexNormalDelta[i * 3 + c] =
+          flexedNrm[weldedIdx[i] * 3 + c] - baseNrm[weldedIdx[i] * 3 + c];
+      }
+    }
+
+    geometry.setAttribute('aFN', new THREE.BufferAttribute(flexNormalDelta, 3));
+    geometry.setAttribute('aReg', new THREE.BufferAttribute(regionIds, 1));
+    uniforms.uAmp.value = flexAmp / skinnedMesh.getWorldScale(tmpVec).x;
+
+    geometry.setAttribute('aAO', geometry.attributes.color);
+    geometry.deleteAttribute('color');
+
+    const placeholderBump = new THREE.DataTexture(
+      new Uint8Array([128, 128, 128, 255]),
+      1,
+      1
+    );
+    placeholderBump.needsUpdate = true;
+
+    const originalMaterial = skinnedMesh.material as THREE.MeshStandardMaterial;
+    anatomyOriginalMap = originalMaterial.map!;
+    const material = new THREE.MeshPhysicalMaterial({
+      map: anatomyOriginalMap,
+      bumpMap: placeholderBump,
+      bumpScale: options.bump ?? 2.2,
+      roughness: 0.6,
+      metalness: 0,
+      clearcoat: 1,
+      clearcoatRoughness: 0.36,
+    });
+    anatomyMaterial = material;
+    primaryMaterial = material;
+    skinnedMesh.material = material;
+    anatomyOriginalMap.anisotropy = 8;
+
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+attribute vec3 aRest;attribute vec4 aAO;attribute vec3 aFN;attribute float aReg;uniform float uSel,uFx,uAmp;uniform float uSec[4];varying float vAO,vFx;varying vec3 vR;varying vec3 vRN;float flexOf(){float w=abs(aReg-uSel)<.5?1.:0.;for(int i=0;i<4;i++)if(uSec[i]>0.&&abs(aReg-uSec[i])<.5)w=max(w,.45);return aReg>0.?w*uFx:0.;}`
+        )
+        .replace(
+          '#include <beginnormal_vertex>',
+          `#include <beginnormal_vertex>
+float fx0=flexOf();objectNormal=normalize(objectNormal+aFN*fx0);`
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+vR=aRest;vRN=normal;vAO=aAO.x;vFx=fx0*aAO.y;transformed+=normal*(aAO.y*uAmp*fx0);`
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+varying float vAO,vFx;varying vec3 vR;varying vec3 vRN;uniform float uSel,uHov,uT,uDim,uGr,uEf,uMap;uniform float uLv[19];uniform float uSec[4];
+${MUSCLE_REGION_GLSL}`
+        )
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+ float rg=region(vR.x,vR.y,vR.z,normalize(vRN).z);vec3 bc=diffuseColor.rgb;float lum=dot(bc,vec3(.3,.5,.2));
+ float red=smoothstep(.10,.30,bc.r-bc.b);float dark=1.-smoothstep(.03,.09,lum);
+ float ax=abs(vR.x);float fib=1.;
+ if(rg==1.){float an=atan(vR.y-1.325,.165-ax);fib=.62+.38*sin(an*64.);}
+ else if(rg==17.){float an=atan(ax-.03,vR.y-.80);fib=.5+.5*sin(an*40.);}
+ else{fib=.5+.5*sin(vR.x*520.);}
+ float mPale=smoothstep(.16,.30,bc.g)*smoothstep(.02,.1,bc.r-.02);float hgt=texture2D(bumpMap,vBumpMapUv).x;
+ float hit=0.,sec=0.,hv=0.,lvS=0.;vec3 rn=normalize(vRN);float jz=(hgt-.5)*.03;
+ for(int q=0;q<${isSmall ? 5 : 9};q++){float a=float(q)*2.4,rr=.0075*sqrt(float(q)/8.);float g=region(vR.x+cos(a)*rr+jz*.4,vR.y+sin(a)*rr+jz,vR.z+cos(a*1.7)*rr*.6,rn.z);if(g>0.){if(abs(g-uSel)<.5)hit+=1.;if(abs(g-uHov)<.5)hv+=1.;for(int i=0;i<4;i++){if(abs(g-uSec[i])<.5){sec+=1.;break;}}lvS+=uLv[int(g+.5)];}}
+ float nq=${isSmall ? '5.' : '9.'};hit/=nq;sec/=nq;hv/=nq;lvS/=nq;
+ float gr=bc.g/max(bc.r,.001);float body=(1.-smoothstep(.28,.6,gr))*smoothstep(.02,.2,bc.r);float lo=1.;float xr=(rg==17.&&abs(uSel-17.)<.5)?dark*(.22+.95*smoothstep(.25,.85,fib)):0.;
+ float f=min(1.,max(body*(1.-dark)*lo*smoothstep(.03,.09,bc.r-bc.b),xr));
+ float pul=uEf<0.?.86+.14*sin(uT*2.6):.42+.75*uEf;if(uMap>.5){hit=smoothstep(.0,.16,lvS);sec=0.;pul=.25+.85*lvS;}
+ vec3 yel=mix(vec3(1.,.52,.03),vec3(1.,.035,.10),uGr);vec3 se=mix(vec3(1.,.36,.10),vec3(1.,.30,.05),uGr);float sm=smoothstep(.02,.62,lum);vec3 gy=vec3(.93,.95,1.)*(dark>.5?lum*.9:mix(.045,.80,pow(sm,.8)));bc=mix(bc,gy,uGr);lum=mix(lum,lum*1.05,uGr);
+ bc=mix(bc,bc*vec3(1.,.80,.78),red*(1.-mPale));diffuseColor.rgb=bc*mix(1.,mix(.62,.80,uGr),uDim*(1.-hit)*(1.-sec*.6));
+ diffuseColor.rgb=mix(diffuseColor.rgb,yel*max(.06+pow(lum*3.1,1.35),dark*.8),hit*f*mix(.95,.35+.62*min(1.,pul),step(.5,uMap)+step(0.,uEf)*(1.-step(.5,uMap))));
+ diffuseColor.rgb=mix(diffuseColor.rgb,se*(.35+lum*1.8),sec*(1.-hit)*f*.6);
+ diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(1.,.8,.55),vec3(1.,.45,.5),uGr)*(.25+lum*1.7),hv*(1.-hit)*f*.45);
+ float glow=hit*f*pul*mix(.34,.5,dark);`
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+ float fr=pow(1.-saturate(dot(normalize(vViewPosition),normal)),3.);totalEmissiveRadiance+=yel*glow*.42+vec3(.30,.035,.02)*red*(1.-hit)*fr*.30;`
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+ float wet=red*(1.-mPale*.5);roughnessFactor=mix(.86,mix(.56,.44,mPale),max(red,mPale))-(hgt-.5)*.35;roughnessFactor=clamp(roughnessFactor,.25,1.);`
+        )
+        .replace(
+          '#include <lights_physical_fragment>',
+          `#include <lights_physical_fragment>
+ material.clearcoat*=.36*max(wet,mPale*.5);`
+        )
+        .replace(
+          '#include <aomap_fragment>',
+          'float oc=vAO*(.62+.76*min(.5,hgt))*(1.-vFx*max(0.,.5-hgt)*1.6);reflectedLight.indirectDiffuse*=oc;reflectedLight.indirectSpecular*=oc*oc;reflectedLight.directDiffuse*=mix(1.,oc,.55);reflectedLight.directSpecular*=mix(1.,oc,.8);'
+        );
+    };
+
+    // Procedural hand-grip morph target for anatomy mesh
+    const morphPos = new Float32Array(vertexCount * 3);
+    const morphNrm = new Float32Array(vertexCount * 3);
+    const skelBones = skinnedMesh.skeleton.bones;
+    const tmpN = v3();
+
+    const bindToWorld = new THREE.Matrix4()
+      .copy(skinnedMesh.matrixWorld)
+      .multiply(skinnedMesh.bindMatrixInverse)
+      .multiply(skelBones[0].matrixWorld)
+      .multiply(skinnedMesh.skeleton.boneInverses[0])
+      .multiply(skinnedMesh.bindMatrix);
+    const invWorld3 = new THREE.Matrix3().setFromMatrix4(bindToWorld).invert();
+    const normalMat3 = new THREE.Matrix3().getNormalMatrix(bindToWorld);
+    const invNormalMat3 = normalMat3.clone().invert();
+
+    for (const [side, sign] of [
+      ['Left', 1],
+      ['Right', -1],
+    ] as const) {
+      const handBone = skelBones.find((b) => b.name === `${side}Hand`)!;
+      const handPos = handBone.getWorldPosition(v3());
+      const down = v3(0.43 * sign, -0.897, 0.105).normalize();
+      const palm = v3(-0.282 * sign, -0.023, 0.959);
+      palm.addScaledVector(down, -palm.dot(down)).normalize();
+      const thumbAxis = v3().crossVectors(down, palm).multiplyScalar(-1);
+      if (thumbAxis.x * sign < 0) thumbAxis.negate();
+
+      const curlStart = 0.094;
+      const curlRadius = 0.025;
+      const palmOffset = -0.026;
+
+      handBasis[side] = { u: thumbAxis, d: down, w: palm };
+      handGripCenter[side] = handPos
+        .clone()
+        .addScaledVector(down, curlStart)
+        .addScaledVector(palm, palmOffset + curlRadius);
+
+      const pt = v3();
+      const nrm = v3();
+      const dPos = v3();
+      const dNrm = v3();
+
+      for (let i = 0; i < vertexCount; i++) {
+        pt.fromArray(restPositions, i * 3);
+        if (pt.x * sign < 0.2 || pt.y > 1) continue;
+        pt.sub(handPos);
+
+        const u = pt.dot(down);
+        const x = pt.dot(thumbAxis);
+        const w = pt.dot(palm);
+        if (u < 0.02 || u > 0.25) continue;
+
+        nrm.fromBufferAttribute(normalAttr, i).applyMatrix3(normalMat3).normalize();
+        const nu = nrm.dot(down);
+        const nx = nrm.dot(thumbAxis);
+        const nw = nrm.dot(palm);
+
+        const thumbMask =
+          u > 0.03 && u < 0.175 ? THREE.MathUtils.smoothstep(x, 0.002, 0.013) : 0;
+
+        let tu = u;
+        let tx = x;
+        let tw = w;
+        let outN = [nu, nx, nw];
+
+        if (thumbMask > 0) {
+          const dx = x - 0.004;
+          const ang = Math.min(1.9, Math.max(0, dx / 0.017));
+          const dw = w + 0.018;
+          const rad = 0.02;
+          tu = 0.062 + (u - 0.062) * 0.6;
+          tx = 0.004 + rad * Math.sin(ang) - dw * Math.sin(ang) * 0.8;
+          tw =
+            -0.018 +
+            rad * (1 - Math.cos(ang)) +
+            dw * Math.cos(ang) +
+            Math.max(0, dx - 0.032) * Math.sin(ang) * 0.4;
+          outN = [
+            nu,
+            nx * Math.cos(ang) - nw * Math.sin(ang),
+            nw * Math.cos(ang) + nx * Math.sin(ang),
+          ];
+          tu = u + (tu - u) * thumbMask;
+          tx = x + (tx - x) * thumbMask;
+          tw = w + (tw - w) * thumbMask;
+        }
+
+        if (thumbMask < 1 && u > curlStart) {
+          const du = u - curlStart;
+          const maxAng = 3.55;
+          const ang = Math.min(maxAng, du / curlRadius);
+          const rem = Math.max(0, du - maxAng * curlRadius);
+          const dw = w - (palmOffset + du * 0.11);
+          const cos = Math.cos(ang);
+          const sin = Math.sin(ang);
+          const fu = curlStart + curlRadius * sin + rem * cos - dw * sin;
+          const fw = palmOffset + curlRadius * (1 - cos) + rem * sin + dw * cos;
+          const invMask = 1 - thumbMask;
+          tu = thumbMask ? tu * thumbMask + fu * invMask : fu;
+          tw = thumbMask ? tw * thumbMask + fw * invMask : fw;
+          tx = thumbMask ? tx : x * 0.94;
+          if (!thumbMask) {
+            outN = [nu * cos - nw * sin, nx, nw * cos + nu * sin];
+          }
+        }
+
+        dPos
+          .set(0, 0, 0)
+          .addScaledVector(down, tu - u)
+          .addScaledVector(thumbAxis, tx - x)
+          .addScaledVector(palm, tw - w)
+          .applyMatrix3(invWorld3);
+        dPos.toArray(morphPos, i * 3);
+
+        dNrm
+          .set(0, 0, 0)
+          .addScaledVector(down, outN[0])
+          .addScaledVector(thumbAxis, outN[1])
+          .addScaledVector(palm, outN[2])
+          .applyMatrix3(invNormalMat3)
+          .normalize();
+        dNrm.sub(tmpN.fromBufferAttribute(normalAttr, i).normalize());
+        dNrm.toArray(morphNrm, i * 3);
+      }
+    }
+
+    geometry.morphAttributes.position = [new THREE.BufferAttribute(morphPos, 3)];
+    geometry.morphAttributes.normal = [new THREE.BufferAttribute(morphNrm, 3)];
+    geometry.morphTargetsRelative = true;
+    skinnedMesh.updateMorphTargets();
+  } else {
+    // High-detail photorealistic athlete setup
+    for (const fm of faceMeshes) {
+      const dict = fm.morphTargetDictionary!;
+      const inf = fm.morphTargetInfluences!;
+      if (dict.smile !== undefined) inf[dict.smile] = 0.22;
+      if (dict.mouthSmile !== undefined) inf[dict.mouthSmile] = 0.22;
+    }
+
+    for (const [side, sign] of [
+      ['Left', 1],
+      ['Right', -1],
+    ] as const) {
+      const suf = side === 'Left' ? '_l' : '_r';
+      const handP = restPos[`${side}Hand`];
+      const forearmP = restPos[`${side}ForeArm`];
+      const midP = restPos[`middle_01${suf}`] || restPos[`${side}HandMiddle1`];
+      const idxP = restPos[`index_01${suf}`] || restPos[`${side}HandIndex1`];
+      const pnkP = restPos[`pinky_01${suf}`] || restPos[`${side}HandPinky1`];
+      const thmP = restPos[`thumb_01${suf}`] || restPos[`${side}HandThumb1`];
+
+      const down = midP
+        ? v3().subVectors(midP, handP).normalize()
+        : v3().subVectors(handP, forearmP).normalize();
+
+      let palm: THREE.Vector3;
+      if (idxP && pnkP) {
+        const across = v3().subVectors(idxP, pnkP).normalize();
+        palm = v3().crossVectors(down, across).multiplyScalar(-sign).normalize();
+        if (Math.abs(down.x) > 0.7 && palm.y > 0) palm.negate();
+      } else {
+        // A-pose hands: palms face inward toward the hips (identical to w.glb)
+        palm = v3(-sign, 0, 0);
+      }
+      palm.addScaledVector(down, -palm.dot(down)).normalize();
+
+      const thumbAxis = v3().crossVectors(down, palm).normalize();
+      if (thmP) {
+        const toThumb = v3().subVectors(thmP, handP);
+        if (thumbAxis.dot(toThumb) < 0) thumbAxis.negate();
+      } else if (thumbAxis.z < 0) {
+        thumbAxis.negate();
+      }
+
+      handBasis[side] = { u: thumbAxis, d: down, w: palm };
+      handGripCenter[side] = handP
+        .clone()
+        .addScaledVector(down, 0.088)
+        .addScaledVector(palm, 0.018);
+    }
+
+    // Build smooth procedural hand-grip morph target for 24-bone A-pose single-mesh athlete
+    const hasFingerBones = Boolean(bones.index_01_l || bones.LeftHandIndex1);
+    if (!hasFingerBones && skinnedMeshes.length === 1) {
+      const skinnedMesh = skinnedMeshes[0];
+      anatomySkinnedMesh = skinnedMesh;
+      const geometry = skinnedMesh.geometry;
+      const vertexCount = geometry.attributes.position.count;
+      const normalAttr = geometry.attributes.normal;
+      const restPositions = new Float32Array(vertexCount * 3);
+      for (let i = 0; i < vertexCount; i++) {
+        skinnedMesh.getVertexPosition(i, tmpVec);
+        tmpVec.applyMatrix4(skinnedMesh.matrixWorld);
+        tmpVec.toArray(restPositions, i * 3);
+      }
+
+      const morphPos = new Float32Array(vertexCount * 3);
+      const morphNrm = new Float32Array(vertexCount * 3);
+      const rawPosAttr = geometry.attributes.position;
+      let rawMinY = Infinity;
+      let rawMaxY = -Infinity;
+      let wldMinY = Infinity;
+      let wldMaxY = -Infinity;
+      for (let i = 0; i < vertexCount; i++) {
+        const ry = rawPosAttr.getY(i);
+        const wy = restPositions[i * 3 + 1];
+        if (ry < rawMinY) rawMinY = ry;
+        if (ry > rawMaxY) rawMaxY = ry;
+        if (wy < wldMinY) wldMinY = wy;
+        if (wy > wldMaxY) wldMaxY = wy;
+      }
+      const worldToRawScale = (rawMaxY - rawMinY) / Math.max(0.1, wldMaxY - wldMinY);
+
+      for (const [side, sign] of [
+        ['Left', 1],
+        ['Right', -1],
+      ] as const) {
+        const handPos = restPos[`${side}Hand`];
+        const hb = handBasis[side];
+        const down = hb.d;
+        const palm = hb.w;
+        const curlStart = 0.068;
+        const palmOffset = -0.004;
+        const curlRadius = 0.024;
+        const pt = v3();
+        const nrm = v3();
+        const dPos = v3();
+        const dNrm = v3();
+
+        const ptWorld = v3();
+        for (let i = 0; i < vertexCount; i++) {
+          ptWorld.fromArray(restPositions, i * 3);
+          if (ptWorld.x * sign < 0.25 || ptWorld.y > 1.05) continue;
+          pt.copy(ptWorld).sub(handPos);
+          const u = pt.dot(down);
+          const w = pt.dot(palm);
+          if (u < 0.02 || u > 0.24) continue;
+
+          nrm.fromBufferAttribute(normalAttr, i).normalize();
+          const nu = nrm.dot(down);
+          const nw = nrm.dot(palm);
+
+          const curlWeight = THREE.MathUtils.smoothstep(u, curlStart, curlStart + 0.025);
+          if (curlWeight <= 0) continue;
+
+          const s = u - curlStart;
+          const ang = Math.min(3.3, s / curlRadius);
+          const dw = w - palmOffset;
+          const tu = curlStart + (curlRadius - dw) * Math.sin(ang);
+          const tw = palmOffset + curlRadius - (curlRadius - dw) * Math.cos(ang);
+
+          const dU = (tu - u) * curlWeight * worldToRawScale;
+          const dW = (tw - w) * curlWeight * worldToRawScale;
+          dPos.set(0, 0, 0).addScaledVector(down, dU).addScaledVector(palm, dW);
+          morphPos[i * 3] = dPos.x;
+          morphPos[i * 3 + 1] = dPos.y;
+          morphPos[i * 3 + 2] = dPos.z;
+
+          const outNu = nu * Math.cos(ang) - nw * Math.sin(ang);
+          const outNw = nu * Math.sin(ang) + nw * Math.cos(ang);
+          dNrm
+            .set(0, 0, 0)
+            .addScaledVector(down, (outNu - nu) * curlWeight)
+            .addScaledVector(palm, (outNw - nw) * curlWeight);
+          morphNrm[i * 3] = dNrm.x;
+          morphNrm[i * 3 + 1] = dNrm.y;
+          morphNrm[i * 3 + 2] = dNrm.z;
+        }
+      }
+
+      geometry.morphAttributes.position = [new THREE.BufferAttribute(morphPos, 3)];
+      geometry.morphAttributes.normal = [new THREE.BufferAttribute(morphNrm, 3)];
+      geometry.morphTargetsRelative = true;
+      skinnedMesh.updateMorphTargets();
+    }
+
+    for (const sm of skinnedMeshes) {
+      const m = sm.material as THREE.MeshStandardMaterial;
+      if (m.map) m.map.anisotropy = 8;
+      if (m.normalMap) m.normalMap.anisotropy = 8;
+      const nm = `${sm.name} ${m.name}`.toLowerCase();
+      if (nm.includes('hair')) {
+        m.metalness = 0;
+        m.roughness = 0.78;
+        if ('specularIntensity' in m) {
+          (m as THREE.MeshPhysicalMaterial).specularIntensity = 0.16;
+        }
+      } else if (nm.includes('lash')) {
+        m.metalness = 0;
+        m.roughness = 0.85;
+      } else {
+        m.side = THREE.FrontSide;
+        m.metalness = Math.min(m.metalness ?? 0, 0.06);
+        m.roughness = Math.max(m.roughness ?? 0.6, 0.52);
+      }
+    }
+  }
+
+  // Articulated finger curl bones for athlete model (computed in each bone's exact local space toward palm)
   const fingerCurlBones: Array<{
     bone: THREE.Bone;
     rest: THREE.Quaternion;
     angle: number;
     axis: THREE.Vector3;
   }> = [];
-  for (const [side, sign] of [
-    ['Left', 1],
-    ['Right', -1],
-  ] as const) {
-    for (const finger of ['Index', 'Middle', 'Ring', 'Pinky'] as const) {
+  if (!isAnatomy) {
+    for (const side of ['Left', 'Right'] as const) {
+      const suf = side === 'Left' ? '_l' : '_r';
+      const hb = handBasis[side];
+      const worldCurlAxis = v3().crossVectors(hb.d, hb.w).normalize();
+      for (const finger of ['index', 'middle', 'ring', 'pinky'] as const) {
+        for (const [seg, ang] of [
+          ['01', 0.92],
+          ['02', 1.15],
+          ['03', 0.72],
+        ] as const) {
+          const b = bones[`${finger}_${seg}${suf}`];
+          if (b) {
+            const localAxis = worldCurlAxis
+              .clone()
+              .applyQuaternion(restQuats[b.name].clone().invert())
+              .normalize();
+            fingerCurlBones.push({
+              bone: b,
+              rest: restLocalQuats[b.name],
+              angle: ang,
+              axis: localAxis,
+            });
+          }
+        }
+      }
+      const thumbWorldAxis = v3().crossVectors(hb.u, hb.w).normalize();
       for (const [seg, ang] of [
-        [1, 0.95],
-        [2, 1.15],
-        [3, 0.75],
+        ['01', 0.35],
+        ['02', 0.55],
+        ['03', 0.65],
       ] as const) {
-        const b = bones[`${side}Hand${finger}${seg}`];
+        const b = bones[`thumb_${seg}${suf}`];
         if (b) {
+          const localAxis = thumbWorldAxis
+            .clone()
+            .applyQuaternion(restQuats[b.name].clone().invert())
+            .normalize();
           fingerCurlBones.push({
             bone: b,
             rest: restLocalQuats[b.name],
             angle: ang,
-            axis: v3(1, 0, 0),
+            axis: localAxis,
           });
         }
-      }
-    }
-    for (const [seg, ang] of [
-      [1, 0.35],
-      [2, 0.45],
-      [3, 0.55],
-    ] as const) {
-      const b = bones[`${side}HandThumb${seg}`];
-      if (b) {
-        fingerCurlBones.push({
-          bone: b,
-          rest: restLocalQuats[b.name],
-          angle: ang * sign,
-          axis: v3(0, 0, 1),
-        });
       }
     }
   }
@@ -579,19 +994,22 @@ ${MUSCLE_REGION_GLSL}`
         l: segL.length(),
         iu: basisQuat(segU, bendSide).invert(),
         il: basisQuat(segL, bendSide).invert(),
-        ih: basisQuat(segL, v3(0, 0, 1)).invert(),
+        ih: basisQuat(segL, kind === 'arm' ? handBasis[side].w : v3(0, 0, 1)).invert(),
       };
     }
   }
 
   const worldQuats: Record<string, THREE.Quaternion> = {};
   const setWorldQuat = (boneName: string, q: THREE.Quaternion) => {
+    const bone = bones[boneName];
     worldQuats[boneName] = q;
-    const parent = bones[boneName].parent!;
-    const parentQ = (parent as THREE.Bone).isBone
-      ? worldQuats[parent.name]
-      : parent.getWorldQuaternion(new THREE.Quaternion());
-    bones[boneName].quaternion.copy(parentQ.clone().invert().multiply(q));
+    worldQuats[bone.name] = q;
+    const parent = bone.parent!;
+    const parentQ =
+      (parent as THREE.Bone).isBone && worldQuats[parent.name]
+        ? worldQuats[parent.name]
+        : parent.getWorldQuaternion(new THREE.Quaternion());
+    bone.quaternion.copy(parentQ.clone().invert().multiply(q));
   };
 
   const X_AXIS = v3(1, 0, 0);
@@ -751,7 +1169,8 @@ ${MUSCLE_REGION_GLSL}`
       axisQuat(X_AXIS, pitch).multiply(axisQuat(Y_AXIS, yaw));
 
     bones.Hips.parent!.updateWorldMatrix(true, false);
-    const hipWorld = v3(pose.hx ?? 0, pose.h[0], pose.h[1]);
+    const hipScale = Math.max(0, Math.min(1, pose.h[0] / 0.955));
+    const hipWorld = v3(pose.hx ?? 0, pose.h[0] + hipOffsetY * hipScale, pose.h[1]);
     bones.Hips.position.copy(bones.Hips.parent!.worldToLocal(hipWorld.clone()));
     setWorldQuat('Hips', torsoQ(hipPitch, twist * 0.1).multiply(restQuats.Hips));
 
@@ -796,7 +1215,7 @@ ${MUSCLE_REGION_GLSL}`
 
       solveLimbIK(
         `${side}leg`,
-        v3(sign * foot[0], foot[1], foot[2]),
+        v3(sign * foot[0], foot[1] + footOffsetY, foot[2]),
         v3(sign * knee[0], knee[1], knee[2])
       );
 
@@ -835,6 +1254,112 @@ ${MUSCLE_REGION_GLSL}`
     }
 
     gltf.scene.updateMatrixWorld(true);
+  }
+
+  // For athlete model (rest T-pose), bake aRest in BASE_STANDING_POSE (A-pose)
+  // so all 18 anatomical muscle regions align millimeter-for-millimeter with w.glb
+  if (!isAnatomy) {
+    applyPose(BASE_STANDING_POSE);
+    rootGroup.updateMatrixWorld(true);
+
+    for (const sm of highlightMeshes) {
+      const geom = sm.geometry;
+      const count = geom.attributes.position.count;
+      const bakedRest = new Float32Array(count * 3);
+
+      for (let i = 0; i < count; i++) {
+        sm.getVertexPosition(i, tmpVec);
+        tmpVec.applyMatrix4(sm.matrixWorld);
+        bakedRest[i * 3] = tmpVec.x;
+        bakedRest[i * 3 + 1] = tmpVec.y;
+        bakedRest[i * 3 + 2] = tmpVec.z;
+      }
+      geom.setAttribute('aRest', new THREE.BufferAttribute(bakedRest, 3));
+
+      const mat = sm.material as THREE.MeshStandardMaterial;
+      primaryMaterial = mat;
+      mat.onBeforeCompile = (shader) => {
+        Object.assign(shader.uniforms, uniforms);
+
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+attribute vec3 aRest;
+varying vec3 vR;
+varying vec3 vRN;`
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+vR = aRest;
+vRN = normal;`
+          );
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+varying vec3 vR;
+varying vec3 vRN;
+uniform float uSel, uHov, uT, uDim, uGr, uEf, uMap;
+uniform float uLv[19];
+uniform float uSec[4];
+${MUSCLE_REGION_GLSL}`
+          )
+          .replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+ vec3 rn = normalize(vRN);
+ float headMask = 1. - smoothstep(1.38, 1.43, vR.y);
+ float hit = 0., sec = 0., hv = 0., lvS = 0.;
+ if (headMask > .01) {
+   for (int q = 0; q < ${isSmall ? 5 : 9}; q++) {
+     float a = float(q) * 2.4;
+     float rr = .008 * sqrt(float(q) / 8.);
+     float g = region(vR.x + cos(a) * rr, vR.y + sin(a) * rr, vR.z + cos(a * 1.7) * rr * .6, rn.z);
+     if (g > 0.) {
+       if (abs(g - uSel) < .5) hit += 1.;
+       if (abs(g - uHov) < .5) hv += 1.;
+       for (int i = 0; i < 4; i++) {
+         if (uSec[i] > 0. && abs(g - uSec[i]) < .5) { sec += 1.; break; }
+       }
+       lvS += uLv[int(g + .5)];
+     }
+   }
+ }
+ float nq = ${isSmall ? '5.' : '9.'};
+ hit = (hit / nq) * headMask;
+ sec = (sec / nq) * headMask;
+ hv = (hv / nq) * headMask;
+ lvS = (lvS / nq) * headMask;
+ float pul = uEf < 0. ? .84 + .16 * sin(uT * 2.6) : .45 + .65 * uEf;
+ if (uMap > .5) { hit = smoothstep(.0, .18, lvS) * headMask; sec = 0.; pul = .32 + .85 * lvS; }
+
+ vec3 priCol = vec3(1.0, 0.03, 0.14);
+ vec3 secCol = vec3(1.0, 0.34, 0.04);
+ vec3 hovCol = vec3(1.0, 0.32, 0.24);
+ vec3 baseCol = diffuseColor.rgb;
+ float baseLum = clamp(dot(baseCol, vec3(.299, .587, .114)), .06, .92);
+ float shade = 0.38 + baseLum * 0.94;
+
+ diffuseColor.rgb = baseCol * mix(1.0, 0.80, uDim * headMask * (1. - hit) * (1. - sec * .5));
+ float priMix = hit * mix(.66, .42 + .38 * min(1., pul), step(.5, uMap) + step(0., uEf) * (1. - step(.5, uMap)));
+ diffuseColor.rgb = mix(diffuseColor.rgb, priCol * shade, priMix);
+ diffuseColor.rgb = mix(diffuseColor.rgb, secCol * shade, sec * (1. - hit) * .46);
+ diffuseColor.rgb = mix(diffuseColor.rgb, hovCol * shade, hv * (1. - hit) * .36);
+ float glow = hit * pul;`
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+ float fr = pow(1. - saturate(dot(normalize(vViewPosition), normal)), 2.2);
+ totalEmissiveRadiance += priCol * glow * (0.14 + 0.32 * fr) + secCol * sec * (1. - hit) * 0.09;`
+          );
+      };
+      mat.customProgramCacheKey = () => `athlete-pbr-muscle-${isSmall ? 'sm' : 'lg'}`;
+      mat.needsUpdate = true;
+    }
   }
 
   // 3D Gym Props
@@ -1238,33 +1763,43 @@ ${MUSCLE_REGION_GLSL}`
       (targetFlex - (uniforms.uFx.value as number)) *
         (snap ? 1 : Math.min(1, dt * 8));
 
-    // Smooth articulated finger grip curling
-    currentGripInfluence +=
-      (targetGripInfluence - currentGripInfluence) *
-      (snap ? 1 : Math.min(1, dt * 9));
-    for (const fc of fingerCurlBones) {
-      fc.bone.quaternion
-        .copy(fc.rest)
-        .multiply(
-          new THREE.Quaternion().setFromAxisAngle(
-            fc.axis,
-            fc.angle * currentGripInfluence
-          )
-        );
+    if (anatomySkinnedMesh?.morphTargetInfluences) {
+      anatomySkinnedMesh.morphTargetInfluences[0] +=
+        (targetGripInfluence - anatomySkinnedMesh.morphTargetInfluences[0]) *
+        (snap ? 1 : Math.min(1, dt * 9));
     }
-
-    // Subtle natural periodic eye blink
-    const tSec = uniforms.uT.value as number;
-    const blinkCycle = tSec % 4.4;
-    const blinkVal =
-      !snap && blinkCycle > 4.22
-        ? Math.sin(((blinkCycle - 4.22) / 0.18) * Math.PI)
-        : 0;
-    for (const fm of faceMeshes) {
-      const dict = fm.morphTargetDictionary!;
-      const inf = fm.morphTargetInfluences!;
-      if (dict.eyeBlinkLeft !== undefined) inf[dict.eyeBlinkLeft] = blinkVal;
-      if (dict.eyeBlinkRight !== undefined) inf[dict.eyeBlinkRight] = blinkVal;
+    if (!isAnatomy && fingerCurlBones.length > 0) {
+      // Smooth articulated finger grip curling
+      currentGripInfluence +=
+        (targetGripInfluence - currentGripInfluence) *
+        (snap ? 1 : Math.min(1, dt * 9));
+      for (const fc of fingerCurlBones) {
+        fc.bone.quaternion
+          .copy(fc.rest)
+          .multiply(
+            new THREE.Quaternion().setFromAxisAngle(
+              fc.axis,
+              fc.angle * currentGripInfluence
+            )
+          );
+      }
+    }
+    if (!isAnatomy && faceMeshes.length > 0) {
+      // Subtle natural periodic eye blink synchronized across Body & Lashes
+      const tSec = uniforms.uT.value as number;
+      const blinkCycle = tSec % 4.4;
+      const blinkVal =
+        !snap && blinkCycle > 4.22
+          ? Math.sin(((blinkCycle - 4.22) / 0.18) * Math.PI)
+          : 0;
+      for (const fm of faceMeshes) {
+        const dict = fm.morphTargetDictionary!;
+        const inf = fm.morphTargetInfluences!;
+        if (dict.blink_l !== undefined) inf[dict.blink_l] = blinkVal;
+        if (dict.blink_r !== undefined) inf[dict.blink_r] = blinkVal;
+        if (dict.eyeBlinkLeft !== undefined) inf[dict.eyeBlinkLeft] = blinkVal;
+        if (dict.eyeBlinkRight !== undefined) inf[dict.eyeBlinkRight] = blinkVal;
+      }
     }
 
     if (camState.spin && !isPaused && !camState.drag) {
@@ -1449,8 +1984,34 @@ ${MUSCLE_REGION_GLSL}`
   canvas.addEventListener('pointercancel', onPointerUp);
   canvas.addEventListener('pointerleave', onPointerLeave);
 
-  async function loadHdTextures() {
-    // High-resolution PBR textures are already embedded inside athlete.glb
+  async function loadHdTextures(colorUrl: string, heightUrl: string) {
+    if (disposed || !anatomyMaterial || !anatomyOriginalMap) return;
+    const texLoader = new THREE.TextureLoader();
+    const prep = (tex: THREE.Texture, isColor: boolean) => {
+      tex.flipY = false;
+      tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      tex.wrapS = anatomyOriginalMap!.wrapS;
+      tex.wrapT = anatomyOriginalMap!.wrapT;
+      tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      renderer.initTexture(tex);
+      return tex;
+    };
+    const [colTex, hgtTex] = await Promise.all([
+      texLoader.loadAsync(colorUrl),
+      texLoader.loadAsync(heightUrl),
+    ]);
+    if (disposed || !anatomyMaterial) {
+      colTex.dispose();
+      hgtTex.dispose();
+      return;
+    }
+    const prevMap = anatomyMaterial.map;
+    const prevBump = anatomyMaterial.bumpMap;
+    anatomyMaterial.map = prep(colTex, true);
+    anatomyMaterial.bumpMap = prep(hgtTex, false);
+    anatomyMaterial.needsUpdate = true;
+    prevMap?.dispose();
+    prevBump?.dispose();
   }
 
   return {
@@ -1599,6 +2160,7 @@ ${MUSCLE_REGION_GLSL}`
         }
       });
       renderer.dispose();
+      renderer.forceContextLoss();
     },
     get progress() {
       return progress;

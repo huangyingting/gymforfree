@@ -10,7 +10,11 @@ import {
 } from '@/data/muscles';
 import { getThumbnailSpriteStyle } from '@/data/poses';
 import { assetUrl } from '@/lib/assets';
-import { createFigureEngine, type FigureEngine } from '@/lib/figureEngine';
+import {
+  createFigureEngine,
+  type FigureEngine,
+  type FigureModelKind,
+} from '@/lib/figureEngine';
 import {
   computePlannedWeeklyVolume,
   computeWeeklyLoggedVolume,
@@ -48,6 +52,7 @@ interface HeroAnatomyProps {
   onChangeHeroMode: (mode: HeroMode) => void;
   onSurpriseExercise: () => void;
   onAddToPlan: (ex: Exercise) => void;
+  onCompareInFormLab: (exerciseId: string, exerciseName: string) => void;
   onCommitGuidedSet: (
     exIdx: number,
     setIdx: number,
@@ -93,11 +98,22 @@ export function HeroAnatomy({
   onChangeHeroMode,
   onSurpriseExercise,
   onAddToPlan,
+  onCompareInFormLab,
   onCommitGuidedSet,
   onFinishGuided,
   onOpenShareCard,
   onCloseGuided,
 }: HeroAnatomyProps) {
+  const [modelKind, setModelKind] = useState<FigureModelKind>(() => {
+    if (typeof window === 'undefined') return 'athlete';
+    try {
+      return window.localStorage.getItem('gff-model') === 'anatomy'
+        ? 'anatomy'
+        : 'athlete';
+    } catch {
+      return 'athlete';
+    }
+  });
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pausedExerciseId, setPausedExerciseId] = useState<string | null>(null);
@@ -143,7 +159,19 @@ export function HeroAnatomy({
     []
   );
 
-  // Initialize Three.js figure once
+  const handleSwitchModel = (next: FigureModelKind) => {
+    if (next === modelKind) return;
+    setReady(false);
+    setLoadError(null);
+    setModelKind(next);
+    try {
+      window.localStorage.setItem('gff-model', next);
+    } catch {
+      // Ignore storage failures in private browsing
+    }
+  };
+
+  // Initialize Three.js figure whenever modelKind switches
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -153,9 +181,15 @@ export function HeroAnatomy({
     const isLite =
       window.innerWidth <= 900 ||
       ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) <= 4;
-    const modelUrl = assetUrl('athlete.glb');
+    const modelUrl =
+      modelKind === 'anatomy'
+        ? assetUrl(isLite ? 'wm.glb' : 'w.glb')
+        : assetUrl(isLite ? 'athlete-lite.glb' : 'athlete.glb');
+    const colorUrl = assetUrl(isLite ? 'c2.webp' : 'c4.webp');
+    const heightUrl = assetUrl(isLite ? 'h2.webp' : 'h4.webp');
 
     createFigureEngine(canvas, modelUrl, {
+      modelKind,
       small: isLite,
       keep: true,
       pick: (id) => {
@@ -182,10 +216,24 @@ export function HeroAnatomy({
         }
         localEngine = engine;
         engineRef.current = engine;
+        if (modelKind === 'anatomy') {
+          engine.setGreyscale(true);
+        }
         engine.select(selectedMuscle);
         engine.viewAngle(MUSCLES[selectedMuscle].viewAngle);
+        if (activeExerciseId && EXERCISE_BY_ID[activeExerciseId]) {
+          engine.play(activeExerciseId);
+        }
         updateFraming(engine, Boolean(activeExerciseId), false, guidedActive);
         setReady(true);
+
+        if (modelKind === 'anatomy') {
+          window.setTimeout(() => {
+            if (!cancelled) {
+              void engine.loadHdTextures(colorUrl, heightUrl).catch(() => {});
+            }
+          }, isLite ? 500 : 60);
+        }
       })
       .catch(() => {
         if (!cancelled) {
@@ -203,7 +251,7 @@ export function HeroAnatomy({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [modelKind]);
 
   // Re-frame on resize / play / zoom / guided transitions
   useEffect(() => {
@@ -327,7 +375,9 @@ export function HeroAnatomy({
   const activeExercise = activeExerciseId
     ? EXERCISE_BY_ID[activeExerciseId] ?? null
     : null;
-  const spriteUrl = assetUrl('t.webp');
+  const spriteUrl = assetUrl(
+    modelKind === 'anatomy' ? 't-anatomy.webp' : 't.webp'
+  );
 
   const handleViewAngle = (deg: number) => {
     setViewDeg(deg);
@@ -382,12 +432,15 @@ export function HeroAnatomy({
           Strength training, <em>muscle by muscle</em>
         </h1>
         <p>
-          79 exercises on a 3D figure, a 12-week plan for your schedule and a
-          training log. Free, with no account.
+          Dual 3D studio figures, a 684-clip Form Lab with mistake breakdowns,
+          12 curated splits, and a live macro engine. Free, no account.
         </p>
         <div className="row">
           <a className="bt" href="#plan">
             Build a plan
+          </a>
+          <a className="bt gh" href="#lab">
+            3D Form Lab
           </a>
           <button
             type="button"
@@ -395,13 +448,14 @@ export function HeroAnatomy({
             id="surp"
             onClick={onSurpriseExercise}
           >
-            Show an exercise
+            Random move
           </button>
         </div>
       </div>
 
       <div className="fg">
         <canvas
+          key={modelKind}
           ref={canvasRef}
           id="cv"
           tabIndex={0}
@@ -413,6 +467,23 @@ export function HeroAnatomy({
 
         <div id="mvl" hidden={!activeExercise}>
           <span id="mvn">{activeExercise?.name || ''}</span>
+        </div>
+
+        <div className="msw" role="group" aria-label="3D model style">
+          <button
+            type="button"
+            aria-pressed={modelKind === 'athlete'}
+            onClick={() => handleSwitchModel('athlete')}
+          >
+            Athlete
+          </button>
+          <button
+            type="button"
+            aria-pressed={modelKind === 'anatomy'}
+            onClick={() => handleSwitchModel('anatomy')}
+          >
+            Anatomy
+          </button>
         </div>
 
         <div className="ct">
@@ -609,6 +680,13 @@ export function HeroAnatomy({
                               onClick={() => onAddToPlan(ex)}
                             >
                               Use in my plan
+                            </button>
+                            <button
+                              type="button"
+                              className="bt gh sm"
+                              onClick={() => onCompareInFormLab(ex.id, ex.name)}
+                            >
+                              Compare in Form Lab &rarr;
                             </button>
                             <button
                               type="button"

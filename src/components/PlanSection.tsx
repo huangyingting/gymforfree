@@ -3,6 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MUSCLES } from '@/data/muscles';
 import { getThumbnailSpriteStyle } from '@/data/poses';
+import {
+  TRAINING_SPLITS,
+  buildBlueprintText,
+  downloadTextFile,
+  type MacroGoal,
+  type MacroTargets,
+  type SplitFilter,
+  type TrainingSplit,
+} from '@/data/programs';
 import { assetUrl } from '@/lib/assets';
 import {
   calculateMuscleVolume,
@@ -21,6 +30,12 @@ interface PlanSectionProps {
   week: number;
   completedDays: Record<string, boolean>;
   hasSharedPlan: boolean;
+  planTab: 'builder' | 'splits';
+  selectedSplitId: string | null;
+  macros: MacroTargets;
+  macroGoal: MacroGoal;
+  onChangePlanTab: (tab: 'builder' | 'splits') => void;
+  onSelectSplitId: (id: string | null) => void;
   onUpdateConfig: (updater: (prev: PlanConfig) => PlanConfig) => void;
   onSelectWeek: (week: number) => void;
   onShowExercise: (exerciseId: string) => void;
@@ -39,6 +54,12 @@ export function PlanSection({
   week,
   completedDays,
   hasSharedPlan,
+  planTab,
+  selectedSplitId,
+  macros,
+  macroGoal,
+  onChangePlanTab,
+  onSelectSplitId,
   onUpdateConfig,
   onSelectWeek,
   onShowExercise,
@@ -50,6 +71,51 @@ export function PlanSection({
 }: PlanSectionProps) {
   const pcRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
+  const [splitFilter, setSplitFilter] = useState<SplitFilter>('all');
+
+  const visibleSplits = useMemo(
+    () =>
+      splitFilter === 'all'
+        ? TRAINING_SPLITS
+        : TRAINING_SPLITS.filter((s) => s.categories.includes(splitFilter)),
+    [splitFilter]
+  );
+
+  const activeSplit: TrainingSplit | null = useMemo(
+    () =>
+      selectedSplitId
+        ? TRAINING_SPLITS.find((s) => s.id === selectedSplitId) ?? null
+        : null,
+    [selectedSplitId]
+  );
+
+  const handleLoadSplitIntoBuilder = (split: TrainingSplit) => {
+    onUpdateConfig((prev) => ({
+      ...prev,
+      goal: split.planPreset.goal,
+      days: split.planPreset.days,
+      gear: split.planPreset.gear,
+      lvl: split.planPreset.lvl,
+      sw: {},
+    }));
+    onSelectSplitId(null);
+    onChangePlanTab('builder');
+    onToast(`Loaded "${split.title}" preset into your 12-week builder`);
+  };
+
+  const handleDownloadSplitTxt = (split: TrainingSplit) => {
+    const txt = buildBlueprintText(macros, macroGoal, split);
+    downloadTextFile(`GymForFree-${split.id}.txt`, txt);
+    onToast(`${split.title} blueprint downloaded!`);
+  };
+
+  const handleCopySplitPrompt = (split: TrainingSplit) => {
+    const prompt = `Act as my personal strength coach. I am running "${split.title}" (${split.days}, ${split.place}). Daily nutrition: ${macros.kcal} kcal (${macros.protein}g protein, ${macros.carbs}g carbs, ${macros.fat}g fat). Schedule:\n${split.schedule.join('\n')}\n\nBuild me a 4-week progressive overload log and recovery checklist.`;
+    navigator.clipboard
+      ?.writeText(prompt)
+      .then(() => onToast('AI Coach prompt copied!'))
+      .catch(() => onToast('Copy blocked — try Download Blueprint (.txt).'));
+  };
 
   useEffect(() => {
     const el = pcRef.current;
@@ -113,14 +179,99 @@ export function PlanSection({
       <div className="w">
         <div className="hq">
           <h2>
-            12-week <em>training plan</em>
+            12-week builder <em>&amp; 12 curated splits</em>
           </h2>
           <p className="sub">
-            Set your goal, days and equipment. Any exercise can be swapped, and
-            each one opens on the figure.
+            Dial in your adaptive 12-week schedule or grab any of 12 proven
+            weekly splits—all free with one-click builder import and blueprint
+            export.
           </p>
+          <div className="plan-mode-tabs" role="tablist" aria-label="Planning mode">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={planTab === 'builder'}
+              className={planTab === 'builder' ? 'on' : ''}
+              onClick={() => onChangePlanTab('builder')}
+            >
+              Custom 12-Week Builder
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={planTab === 'splits'}
+              className={planTab === 'splits' ? 'on' : ''}
+              onClick={() => onChangePlanTab('splits')}
+            >
+              12 Curated Splits
+            </button>
+          </div>
         </div>
 
+        {planTab === 'splits' ? (
+          <div className="splits-wrap">
+            <div className="splits-filter" role="tablist" aria-label="Filter training splits">
+              {(
+                [
+                  ['all', 'All 12 Splits'],
+                  ['gym', 'Full Gym'],
+                  ['home', 'Home & Dumbbells'],
+                  ['lean', 'Fat Loss / Lean'],
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={splitFilter === k}
+                  className={splitFilter === k ? 'on' : ''}
+                  onClick={() => setSplitFilter(k)}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            <div className="splits-grid">
+              {visibleSplits.map((split) => (
+                <article
+                  key={split.id}
+                  className="split-card"
+                  onClick={() => onSelectSplitId(split.id)}
+                >
+                  <div
+                    className="split-banner"
+                    style={{
+                      background: `linear-gradient(135deg, ${split.accentFrom}33 0%, ${split.accentTo}22 55%, rgba(16,18,24,0.92) 100%)`,
+                      borderBottom: `1px solid ${split.accentFrom}44`,
+                    }}
+                  >
+                    <span
+                      className="split-badge"
+                      style={{ color: split.accentFrom, borderColor: `${split.accentFrom}66` }}
+                    >
+                      {split.badge}
+                    </span>
+                    <span className="split-time">{split.time}</span>
+                  </div>
+                  <div className="split-body">
+                    <h3>{split.title}</h3>
+                    <div className="split-tags">
+                      <span>{split.days}</span>
+                      <span>{split.place}</span>
+                      <span>{split.goal}</span>
+                    </div>
+                    <p>{split.desc}</p>
+                    <div className="split-foot">
+                      <span>{split.schedule.length} training blocks</span>
+                      <strong>Inspect &amp; load &rarr;</strong>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        ) : (
         <div className="pl">
           <div className="qs cd1" id="qs">
             {PLAN_QUESTIONS.map((q) => (
@@ -338,7 +489,82 @@ export function PlanSection({
             })}
           </div>
         </div>
+        )}
       </div>
+
+      {activeSplit ? (
+        <div
+          className="split-modal-bg"
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeSplit.title}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onSelectSplitId(null);
+          }}
+        >
+          <div className="split-modal">
+            <div className="split-modal-hd">
+              <div>
+                <p className="ey">
+                  {activeSplit.days} · {activeSplit.place} · {activeSplit.time}
+                </p>
+                <h3>{activeSplit.title}</h3>
+              </div>
+              <button
+                type="button"
+                className="split-x"
+                aria-label="Close split details"
+                onClick={() => onSelectSplitId(null)}
+              >
+                &times;
+              </button>
+            </div>
+
+            <p className="split-modal-desc">{activeSplit.desc}</p>
+
+            <div className="split-sched">
+              {activeSplit.schedule.map((line, i) => (
+                <div key={i} className="split-sched-row">
+                  <span className="split-sched-num">0{i + 1}</span>
+                  <span>{line}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="split-modal-macros">
+              <span>Paired with your live Fuel targets:</span>
+              <strong>
+                {macros.kcal.toLocaleString()} kcal · {macros.protein}g P ·{' '}
+                {macros.carbs}g C · {macros.fat}g F
+              </strong>
+            </div>
+
+            <div className="split-modal-acts">
+              <button
+                type="button"
+                className="bt"
+                onClick={() => handleLoadSplitIntoBuilder(activeSplit)}
+              >
+                Load into 12-Week Builder
+              </button>
+              <button
+                type="button"
+                className="bt gh"
+                onClick={() => handleDownloadSplitTxt(activeSplit)}
+              >
+                Download Blueprint (.txt)
+              </button>
+              <button
+                type="button"
+                className="bt gh"
+                onClick={() => handleCopySplitPrompt(activeSplit)}
+              >
+                Copy AI Coach Prompt
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
