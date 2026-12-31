@@ -89,23 +89,25 @@ export function buildWorkoutSession(
 export function computeNextSuggestion(
   sessionExercise: SessionExercise,
   log: WorkoutLogEntry[],
-  unit: WeightUnit
+  unit: WeightUnit,
+  zh = false
 ): NextWeightSuggestion {
   const exercise = EXERCISE_BY_ID[sessionExercise.id];
   const last = findLastLoggedExercise(log, sessionExercise.id);
-  const suffix = exercise.trackingType === 't' ? ' s' : '';
+  const suffix = exercise.trackingType === 't' ? (zh ? '秒' : ' s') : '';
 
   if (!last || last.sets.length === 0) {
     return {
-      label: 'First time',
+      label: zh ? '首次训练' : 'First time',
       value:
         exercise.equipment === 'b'
           ? `${sessionExercise.lo}${suffix}`
-          : `Easy \u00D7 ${sessionExercise.lo}`,
+          : `${zh ? '轻重量' : 'Easy'} \u00D7 ${sessionExercise.lo}`,
       explanation:
         exercise.equipment === 'b'
-          ? `Aim for ${sessionExercise.repLabel} with good form. Stop when it slows down.`
-          : 'Pick a weight you could lift about 5 more times than you need to.',
+          ? (zh ? `保持标准姿势，目标为${sessionExercise.repLabel.replace(' s', '秒')}${suffix ? '' : '次'}。动作变慢时就停下。`
+            : `Aim for ${sessionExercise.repLabel} with good form. Stop when it slows down.`)
+          : (zh ? '选择做完目标次数后，还能再做约5次的重量。' : 'Pick a weight you could lift about 5 more times than you need to.'),
     };
   }
 
@@ -116,28 +118,28 @@ export function computeNextSuggestion(
     if (minReps >= sessionExercise.hi) {
       const nextReps = minReps + (suffix ? 10 : 2);
       return {
-        label: 'Make it harder',
+        label: zh ? '提高难度' : 'Make it harder',
         value: `${nextReps}${suffix}`,
         reps: nextReps,
         explanation:
-          'You passed the top of the range on every set. Slow the way down or pick a harder version.',
+          zh ? '上次每组都达到了目标上限。可以放慢下放速度或尝试更难的变式。' : 'You passed the top of the range on every set. Slow the way down or pick a harder version.',
       };
     }
     const nextReps = minReps + (suffix ? 5 : 1);
     return {
-      label: 'One more rep',
+      label: zh ? (suffix ? '延长时间' : '多做一次') : 'One more rep',
       value: `${nextReps}${suffix}`,
       reps: nextReps,
-      explanation: `Your lowest set last time was ${minReps}${suffix || ' reps'}. Beat it by a little.`,
+      explanation: zh ? `上次最少的一组是${minReps}${suffix || '次'}，这次争取多一点。` : `Your lowest set last time was ${minReps}${suffix || ' reps'}. Beat it by a little.`,
       hold: true,
     };
   }
 
   if (!maxWeight) {
     return {
-      label: 'Add your weight',
+      label: zh ? '记录重量' : 'Add your weight',
       value: `? \u00D7 ${sessionExercise.lo}`,
-      explanation: 'You logged reps without a weight last time. Write it down today.',
+      explanation: zh ? '上次只记录了次数，这次记得填上重量。' : 'You logged reps without a weight last time. Write it down today.',
       hold: true,
     };
   }
@@ -146,11 +148,11 @@ export function computeNextSuggestion(
   if (minReps >= sessionExercise.hi) {
     const nextKg = maxWeight + inc;
     return {
-      label: 'Add weight',
+      label: zh ? '增加重量' : 'Add weight',
       value: `${formatWeight(nextKg, unit)} ${unit} \u00D7 ${sessionExercise.lo}`,
       weightKg: nextKg,
       reps: sessionExercise.lo,
-      explanation: `Go up to ${formatWeight(nextKg, unit)} ${unit} and back to ${sessionExercise.lo} reps. Every set hit the top of the ${sessionExercise.repLabel} range last time.`,
+      explanation: zh ? `上次每组都达到了目标上限。加到 ${formatWeight(nextKg, unit)} ${unit}，从每组${sessionExercise.lo}次开始。` : `Go up to ${formatWeight(nextKg, unit)} ${unit} and back to ${sessionExercise.lo} reps. Every set hit the top of the ${sessionExercise.repLabel} range last time.`,
       readyToAdd: true,
     };
   }
@@ -158,21 +160,21 @@ export function computeNextSuggestion(
   if (minReps < sessionExercise.lo) {
     const nextKg = Math.max(0, maxWeight - inc);
     return {
-      label: 'Go a bit lighter',
+      label: zh ? '减轻重量' : 'Go a bit lighter',
       value: `${formatWeight(nextKg, unit)} ${unit} \u00D7 ${sessionExercise.lo}`,
       weightKg: nextKg,
       reps: sessionExercise.lo,
-      explanation: `One set dropped to ${minReps} last time, below the ${sessionExercise.repLabel} range. Drop the weight and own every rep.`,
+      explanation: zh ? `上次有一组只做了${minReps}次，低于目标范围。减轻重量，做好每一次动作。` : `One set dropped to ${minReps} last time, below the ${sessionExercise.repLabel} range. Drop the weight and own every rep.`,
       hold: true,
     };
   }
 
   return {
-    label: 'Same weight, one more rep',
+    label: zh ? '保持重量，多做一次' : 'Same weight, one more rep',
     value: `${formatWeight(maxWeight, unit)} ${unit} \u00D7 ${minReps + 1}`,
     weightKg: maxWeight,
     reps: minReps + 1,
-    explanation: `You are inside the ${sessionExercise.repLabel} range. Add a rep before you add weight.`,
+    explanation: zh ? `目前在${sessionExercise.repLabel}次的目标范围内。先增加次数，再加重量。` : `You are inside the ${sessionExercise.repLabel} range. Add a rep before you add weight.`,
     hold: true,
   };
 }

@@ -1,3 +1,4 @@
+import { chinese } from '@/lib/chinese';
 import type {
   DaysKey,
   EquipmentKey,
@@ -112,9 +113,6 @@ export interface MacroTargets {
   splitId: string;
   splitName: string;
 }
-
-export const SITE_X_URL =
-  'https://x.com/leopardracer/status/2138265672123625776';
 
 export const FORMLAB_DATA_CDN =
   'https://cdn.jsdelivr.net/gh/cihataykas/talktofit-3d-exercises@main/data';
@@ -746,12 +744,23 @@ export function computeMacroTargets(input: MacroInput): MacroTargets {
 export function buildBlueprintText(
   macros: MacroTargets,
   goal: MacroGoal,
-  split?: TrainingSplit
+  split?: TrainingSplit,
+  zh = false
 ): string {
   const chosen =
     split ??
     TRAINING_SPLITS.find((s) => s.id === macros.splitId) ??
     TRAINING_SPLITS[0];
+  if (zh) return [
+    'GymForFree · 3D 训练与营养计划',
+    '================================',
+    `目标：${chinese(goal)} | 每天 ${macros.kcal} 千卡 | 蛋白质 ${macros.protein} 克 | 碳水 ${macros.carbs} 克 | 脂肪 ${macros.fat} 克`,
+    `每日步数目标：${macros.steps}`,
+    `12周展望：${chinese(macros.projection)}`,
+    '',
+    `每周训练：${chinese(chosen.title)}（${chinese(chosen.days)} · ${chinese(chosen.place)} · ${chinese(chosen.time)}）`,
+    ...chosen.schedule.map(chinese),
+  ].join('\n');
   return [
     'GYM FOR FREE · COMPLETE 3D TRAINING & MACRO BLUEPRINT',
     '=====================================================',
@@ -761,8 +770,6 @@ export function buildBlueprintText(
     '',
     `WEEKLY SPLIT: ${chosen.title} (${chosen.days} · ${chosen.place} · ${chosen.time})`,
     ...chosen.schedule,
-    '',
-    `Interactive 3D Studio & Form Lab: ${SITE_X_URL}`,
   ].join('\n');
 }
 

@@ -7,7 +7,7 @@
   --line: #dedbd3;
   --green: #286047;
   --gutter: clamp(20px, 5vw, 84px);
-  --display: var(--font-display), sans-serif;
+  --display: var(--font-display), GymSansSC, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -15,7 +15,7 @@ body, h1, h2, h3, p { margin: 0; }
 body {
   background: var(--paper);
   color: var(--ink);
-  font: 500 15px/1.55 var(--font-sans), sans-serif;
+  font: 500 15px/1.55 var(--font-sans), GymSansSC, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 button, input { color: inherit; font: inherit; min-width: 0; }
@@ -36,7 +36,7 @@ h1 em {
   color: var(--accent);
 }
 .app-shell { max-width: 1600px; margin: auto; padding-inline: var(--gutter); }
-.app-bar, .app-tabs, .app-bar-right, .app-brand, .app-tab, .app-search-btn,
+.app-bar, .app-tabs, .header-actions, .app-brand, .app-tab, .app-search-btn,
 .page-heading, .move-actions, .primary, .browse, .btn-primary-inline, .dropdown,
 .stage-top, .stage-dock, .rotate-hint, .transport-bar, .eyebrow,
 .filters, .zones, .search-row, .search-input-row, .train-topbar, .train-metrics,
@@ -62,16 +62,26 @@ h1 em {
   width: 6px; height: 6px; border-radius: 100%; background: var(--accent);
 }
 .app-tab svg { display: none; }
-.app-search-btn, .app-x-link {
+.app-search-btn, .language-switch {
   justify-content: center;
+  padding-inline: 18px;
+  gap: 9px;
   border: 1px solid var(--line);
   border-radius: 50px;
   height: 44px;
   font-size: 14px;
   font-weight: 600;
 }
-.app-search-btn { padding-inline: 18px; gap: 9px; }
-.app-x-link { display: grid; place-items: center; width: 44px; text-decoration: none; color: inherit; font-size: 17px; }
+.language-switch { padding-inline: 14px; }
+.language-switch:lang(zh) { font-family: GymSwitchSC, sans-serif; }
+.language-switch:hover { background: #ece8df; }
+:lang(zh) :is(h1, h2, h3, .feature h1, .page-heading h1, .queue-head, .schedule-day-head strong) {
+  letter-spacing: 0; line-height: 1.2;
+}
+:lang(zh) h1 em { font: 700 1em/1.2 GymSerifSC, serif; letter-spacing: 0; }
+:lang(zh) .eyebrow { letter-spacing: .06em; }
+:lang(zh) .move-intro p { line-height: 1.85; }
+:lang(zh) .meal-log-btn { flex: none; }
 .app-main { padding: 14px 0 76px; }
 .loading { padding: 20vh 0; text-align: center; }
 .primary, .btn-primary-inline, .btn-start-day, .browse {
@@ -85,7 +95,7 @@ h1 em {
 .primary, .btn-primary-inline, .btn-start-day { background: var(--ink); color: white; }
 .primary:hover, .btn-primary-inline:hover, .btn-start-day:hover { background: #b93614; }
 .browse { padding-inline: 14px; gap: 9px; }
-.browse:hover, .app-search-btn:hover, .app-x-link:hover, .btn-ghost-sm:hover { background: #ece8df; }
+.browse:hover, .app-search-btn:hover, .btn-ghost-sm:hover { background: #ece8df; }
 .link-btn, summary { color: #b53c19; font-weight: 600; font-size: 14px; }
 summary { padding: 10px 0; }
 
@@ -360,7 +370,8 @@ body:has(dialog[open]) { overflow: hidden; }
   .app-bar { height: 68px; }
   .app-brand { font-size: 22px; }
   .app-brand svg { width: 33px; }
-  .app-bar-right { gap: 8px; }
+  .header-actions { gap: 6px; }
+  .language-switch { padding-inline: 10px; font-size: 13px; }
   .app-tabs {
     position: fixed; z-index: 10; bottom: 0; left: 0; right: 0; gap: 0;
     background: #faf8f3f5; backdrop-filter: blur(15px); border-top: 1px solid var(--line);
@@ -424,6 +435,7 @@ body:has(dialog[open]) { overflow: hidden; }
 
 @media (max-width: 365px) {
   :root { --gutter: 14px; }
+  .app-brand { font-size: 19px; }
   .move-actions button { padding-inline: 10px; font-size: 13px; }
   .stage-select { padding-inline: 9px; gap: 4px; }
 }

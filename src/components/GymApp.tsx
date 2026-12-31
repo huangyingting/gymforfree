@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_MACRO_INPUT,
-  SITE_X_URL,
   computeMacroTargets,
   type FormLabCatalogItem,
   type MacroInput,
@@ -25,6 +24,7 @@ import type {
 } from '@/types/gym';
 import { LogoMark } from './LogoMark';
 import { Icon } from './Icon';
+import { useLanguage } from './Language';
 import { PlanFuelView } from './PlanFuelView';
 import { SearchDialog } from './SearchDialog';
 import { StudioView } from './StudioView';
@@ -36,6 +36,7 @@ const MODEL_STORAGE_KEY = 'gff_model_v2';
 const MACRO_STORAGE_KEY = 'gff_macro_v2';
 
 export function GymApp() {
+  const { zh, toggle } = useLanguage();
   const [tab, setTab] = useState<AppTab>('studio');
   const [catalog, setCatalog] = useState<FormLabCatalogItem[]>([]);
   const [activeClipId, setActiveClipId] = useState<string>('barbell-bench-press');
@@ -268,62 +269,54 @@ export function GymApp() {
           type="button"
           className="app-brand"
           onClick={() => switchTab('studio')}
-          aria-label="GymForFree Home"
+          aria-label={zh ? 'GymForFree 首页' : 'GymForFree Home'}
         >
           <LogoMark />
           <span>GymForFree</span>
         </button>
 
-        <nav className="app-tabs" aria-label="Main navigation">
+        <nav className="app-tabs" aria-label={zh ? '主导航' : 'Main navigation'}>
           <button
             type="button"
             className={`app-tab${tab === 'studio' ? ' active' : ''}`}
             onClick={() => switchTab('studio')}
           >
-            <Icon name="explore" /> Explore
+            <Icon name="explore" /> {zh ? '探索动作' : 'Explore'}
           </button>
           <button
             type="button"
             className={`app-tab${tab === 'train' ? ' active' : ''}`}
             onClick={() => switchTab('train')}
           >
-            <Icon name="workout" /> Workout
+            <Icon name="workout" /> {zh ? '训练' : 'Workout'}
           </button>
           <button
             type="button"
             className={`app-tab${tab === 'plan' ? ' active' : ''}`}
             onClick={() => switchTab('plan')}
           >
-            <Icon name="plan" /> My plan
+            <Icon name="plan" /> {zh ? '我的计划' : 'My plan'}
           </button>
         </nav>
 
-        <div className="app-bar-right">
-          <button
-            type="button"
-            className="app-search-btn"
-            onClick={() => setSearchOpen(true)}
-            aria-label="Search 684 exercises"
-          >
+        <div className="header-actions">
+          <button type="button" className="app-search-btn" onClick={() => setSearchOpen(true)}
+            aria-label={zh ? '搜索 684 个动作' : 'Search 684 exercises'}>
             <Icon name="search" />
-            <span>Find an exercise</span>
+            <span>{zh ? '查找动作' : 'Find an exercise'}</span>
           </button>
-          <a
-            href={SITE_X_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="app-x-link"
-            aria-label="Community updates on X"
-            title="Updates on X"
-          >
-            𝕏
-          </a>
+          <button type="button" className="language-switch" onClick={toggle}
+            lang={zh ? 'en' : 'zh-CN'} title={zh ? 'Switch to English' : '切换到简体中文'}>
+            {zh ? 'English' : '中文'}
+          </button>
         </div>
       </header>
 
       <main className="app-main">
         {catalogError && (
-          <p role="alert">Could not load exercises. <button className="link-btn" onClick={() => location.reload()}>Try again</button></p>
+          <p role="alert">{zh ? '动作加载失败。' : 'Could not load exercises. '}
+            <button className="link-btn" onClick={() => location.reload()}>{zh ? '重试' : 'Try again'}</button>
+          </p>
         )}
         {tab === 'studio' && !catalogError && (
           <StudioView

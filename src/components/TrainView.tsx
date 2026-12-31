@@ -26,6 +26,7 @@ import type {
   WorkoutSession,
 } from '@/types/gym';
 import { Dropdown } from './Dropdown';
+import { useLanguage } from './Language';
 import { UnifiedStage } from './UnifiedStage';
 
 export interface ExtraWorkoutItem {
@@ -70,6 +71,7 @@ export function TrainView({
   onSetUnit,
   onOpenStudioClip,
 }: TrainViewProps) {
+  const { zh, t } = useLanguage();
   const days = useMemo(
     () => generateWeeklyPlan(state.plan, state.week),
     [state.plan, state.week]
@@ -89,7 +91,7 @@ export function TrainView({
   const [selectedExIndex, setSelectedExIndex] = useState(0);
   const [restSeconds, setRestSeconds] = useState(0);
   const [restPreset, setRestPreset] = useState(90);
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState<'empty' | { name: string; sets: number } | null>(null);
   const [showStageMobile, setShowStageMobile] = useState(!focusedExtraClipId);
   const [desktop, setDesktop] = useState(false);
   const workout = useRef<HTMLDivElement>(null);
@@ -181,8 +183,8 @@ export function TrainView({
 
   const suggestion = useMemo(() => {
     if (!activePlanEx) return null;
-    return computeNextSuggestion(activePlanEx, state.log, state.unit);
-  }, [activePlanEx, state.log, state.unit]);
+    return computeNextSuggestion(activePlanEx, state.log, state.unit, zh);
+  }, [activePlanEx, state.log, state.unit, zh]);
 
   // Totals across plan + extra items
   const totals = useMemo(() => {
@@ -312,7 +314,7 @@ export function TrainView({
       if (completed.length) logged.push({ id: clip.id, sets: completed });
     }
     if (!logged.length) {
-      setSavedNotice('Check at least one completed set before finishing.');
+      setSavedNotice('empty');
       return;
     }
     onCommitWorkout(session.name, state.week, logged);
@@ -324,9 +326,7 @@ export function TrainView({
     onClearFocusedExtra();
     setSelectedExIndex(0);
     setRestSeconds(0);
-    setSavedNotice(
-      `Saved ${session.name} (${totals.done} sets). Next session queued!`
-    );
+    setSavedNotice({ name: session.name, sets: totals.done });
   };
 
   const formatTimer = (sec: number) => {
@@ -336,20 +336,20 @@ export function TrainView({
   };
 
   return (
-    <section className="train-workspace" aria-label="Today's Workout Session">
+    <section className="train-workspace" aria-label={zh ? '今日训练' : "Today's Workout Session"}>
       <div className="page-heading">
-        <h1>Today’s <em>workout</em></h1>
+        <h1>{zh ? '今日' : 'Today’s '}<em>{zh ? '训练' : 'workout'}</em></h1>
         <Dropdown label="Training day" value={session.dayIndex} onChange={handleSelectDay}
-          options={days.map((day, id) => ({ id, label: `Day ${id + 1} · ${day.name}` }))} />
+          options={days.map((day, id) => ({ id, label: zh ? `第 ${id + 1} 天 · ${t(day.name)}` : `Day ${id + 1} · ${day.name}` }))} />
       </div>
       <div className="train-topbar">
-        <progress aria-label="Workout progress" value={totals.done} max={totals.total || 1} />
+        <progress aria-label={zh ? '训练进度' : 'Workout progress'} value={totals.done} max={totals.total || 1} />
         <div className="train-metrics">
           <div className="progress-pill">
             <strong>
               {totals.done}/{totals.total}
             </strong>{' '}
-            sets
+            {zh ? '组' : 'sets'}
           </div>
 
           <div className={`rest-pill${restSeconds > 0 ? ' is-running' : ''}`}>
@@ -360,21 +360,21 @@ export function TrainView({
                 <button
                   type="button"
                   onClick={() => setRestSeconds((s) => s + 30)}
-                  title="Add 30s"
+                  title={zh ? '增加30秒' : 'Add 30s'}
                 >
-                  +30s
+                  {zh ? '+30秒' : '+30s'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setRestSeconds(0)}
-                  title="Skip rest"
+                  title={zh ? '跳过休息' : 'Skip rest'}
                 >
-                  Skip
+                  {zh ? '跳过' : 'Skip'}
                 </button>
               </>
             ) : (
               <>
-                <span>Rest</span>
+                <span>{zh ? '休息' : 'Rest'}</span>
                 {[60, 90, 120].map((sec) => (
                   <button
                     key={sec}
@@ -385,14 +385,14 @@ export function TrainView({
                       startRest(sec);
                     }}
                   >
-                    {sec}s
+                    {sec}{zh ? '秒' : 's'}
                   </button>
                 ))}
               </>
             )}
           </div>
 
-          <div className="unit-toggle" role="group" aria-label="Weight unit">
+          <div className="unit-toggle" role="group" aria-label={zh ? '重量单位' : 'Weight unit'}>
             <button
               type="button"
               className={state.unit === 'kg' ? 'active' : ''}
@@ -413,9 +413,12 @@ export function TrainView({
 
       {savedNotice && (
         <div className="train-notice" role="status">
-          <span>{savedNotice}</span>
+          <span>{savedNotice === 'empty'
+            ? (zh ? '结束训练前，请至少勾选一组已完成的动作。' : 'Check at least one completed set before finishing.')
+            : zh ? `已保存${t(savedNotice.name)}（${savedNotice.sets}组），下次训练已安排。`
+              : `Saved ${savedNotice.name} (${savedNotice.sets} sets). Next session queued!`}</span>
           <button type="button" onClick={() => setSavedNotice(null)}>
-            Dismiss
+            {zh ? '关闭' : 'Dismiss'}
           </button>
         </div>
       )}
@@ -430,13 +433,13 @@ export function TrainView({
             aria-expanded={showStageMobile}
             onClick={() => setShowStageMobile((v) => !v)}
           >
-            {showStageMobile ? 'Hide demonstration −' : 'Show demonstration +'}
+            {showStageMobile ? (zh ? '隐藏示范 −' : 'Hide demonstration −') : (zh ? '显示示范 +' : 'Show demonstration +')}
           </button>
 
           {(desktop || showStageMobile) && (
             <>
               <div className="train-stage-box">
-                {variation && <p className="demo-note">Demo: {variation}</p>}
+                {variation && <p className="demo-note">{zh ? '示范：' : 'Demo: '}{t(variation)}</p>}
                 <UnifiedStage
                   clip={activeClip}
                   model={model}
@@ -447,8 +450,8 @@ export function TrainView({
 
               {activeCoaching && (
                 <div className="train-cue-bar">
-                  <p>{activeCoaching.cue}</p>
-                  <details><summary>What to avoid</summary>{activeCoaching.watchFor}</details>
+                  <p>{t(activeCoaching.cue)}</p>
+                  <details><summary>{zh ? '注意事项' : 'What to avoid'}</summary>{t(activeCoaching.watchFor)}</details>
                 </div>
               )}
             </>
@@ -463,11 +466,11 @@ export function TrainView({
               <div className="logger-head">
                 <div>
                   <span className="logger-eyebrow">
-                    Week {state.week} ·{' '}
-                    {MUSCLES[activeExerciseDef.primaryMuscle]?.name} · Target{' '}
-                    {activePlanEx.sets.length} × {activePlanEx.repLabel}
+                    {zh ? `第 ${state.week} 周` : `Week ${state.week}`} ·{' '}
+                    {t(MUSCLES[activeExerciseDef.primaryMuscle]?.name ?? '')} · {zh ? '目标' : 'Target'}{' '}
+                    {activePlanEx.sets.length} × {t(activePlanEx.repLabel)}
                   </span>
-                  <h3>{activeExerciseDef.name}</h3>
+                  <h3>{t(activeExerciseDef.name)}</h3>
                 </div>
                 <div className="logger-actions">
                   <button
@@ -475,7 +478,7 @@ export function TrainView({
                     className="btn-ghost-sm"
                     onClick={() => swapPlanExercise(safeIdx)}
                   >
-                    Swap
+                    {zh ? '替换' : 'Swap'}
                   </button>
                   {activeClip && (
                     <button
@@ -483,7 +486,7 @@ export function TrainView({
                       className="btn-ghost-sm"
                       onClick={() => onOpenStudioClip(activeClip.id)}
                     >
-                      Explore
+                      {zh ? '查看动作' : 'Explore'}
                     </button>
                   )}
                 </div>
@@ -500,16 +503,16 @@ export function TrainView({
 
               <div className="set-table">
                 <div className="set-row set-row-head">
-                  <span>Set</span>
+                  <span>{zh ? '组' : 'Set'}</span>
                   <span>
                     {activeExerciseDef.equipment === 'b'
-                      ? 'Added'
-                      : `Weight (${state.unit})`}
+                      ? (zh ? '额外负重' : 'Added')
+                      : `${zh ? '重量' : 'Weight'} (${state.unit})`}
                   </span>
                   <span>
-                    {activeExerciseDef.trackingType === 't' ? 'Seconds' : 'Reps'}
+                    {activeExerciseDef.trackingType === 't' ? (zh ? '秒数' : 'Seconds') : (zh ? '次数' : 'Reps')}
                   </span>
-                  <span>Done</span>
+                  <span>{zh ? '完成' : 'Done'}</span>
                 </div>
 
                 {activePlanEx.sets.map((s, j) => (
@@ -528,13 +531,13 @@ export function TrainView({
                         suggestion?.weightKg
                           ? formatWeight(suggestion.weightKg, state.unit)
                           : activeExerciseDef.equipment === 'b'
-                            ? 'BW'
+                            ? (zh ? '自重' : 'BW')
                             : '0'
                       }
                       onChange={(e) =>
                         updatePlanSet(safeIdx, j, { w: e.target.value })
                       }
-                      aria-label={`Set ${j + 1} weight`}
+                      aria-label={zh ? `第 ${j + 1} 组重量` : `Set ${j + 1} weight`}
                     />
                     <input
                       type="number"
@@ -545,13 +548,13 @@ export function TrainView({
                       onChange={(e) =>
                         updatePlanSet(safeIdx, j, { r: e.target.value })
                       }
-                      aria-label={`Set ${j + 1} reps`}
+                      aria-label={zh ? `第 ${j + 1} 组${activeExerciseDef.trackingType === 't' ? '秒数' : '次数'}` : `Set ${j + 1} reps`}
                     />
                     <button
                       type="button"
                       className={`set-check${s.ok ? ' active' : ''}`}
                       onClick={() => updatePlanSet(safeIdx, j, { ok: !s.ok })}
-                      aria-label={`Mark set ${j + 1} complete`}
+                      aria-label={zh ? `完成第 ${j + 1} 组` : `Mark set ${j + 1} complete`}
                     >
                       ✓
                     </button>
@@ -564,7 +567,7 @@ export function TrainView({
                 className="add-set-btn"
                 onClick={() => addPlanSet(safeIdx)}
               >
-                + Add Set
+                {zh ? '+ 添加一组' : '+ Add Set'}
               </button>
             </div>
           )}
@@ -575,9 +578,9 @@ export function TrainView({
               <div className="logger-head">
                 <div>
                   <span className="logger-eyebrow">
-                    Added exercise · {activeExtra.clip.muscles[0]?.name}
+                    {zh ? '追加动作' : 'Added exercise'} · {t(activeExtra.clip.muscles[0]?.name ?? '')}
                   </span>
-                  <h3>{activeExtra.clip.name}</h3>
+                  <h3>{t(activeExtra.clip.name)}</h3>
                 </div>
                 <button
                   type="button"
@@ -589,16 +592,16 @@ export function TrainView({
                     onClearFocusedExtra();
                   }}
                 >
-                  Remove
+                  {zh ? '移除' : 'Remove'}
                 </button>
               </div>
 
               <div className="set-table">
                 <div className="set-row set-row-head">
-                  <span>Set</span>
-                  <span>Weight ({state.unit})</span>
-                  <span>Reps</span>
-                  <span>Done</span>
+                  <span>{zh ? '组' : 'Set'}</span>
+                  <span>{zh ? '重量' : 'Weight'} ({state.unit})</span>
+                  <span>{zh ? '次数' : 'Reps'}</span>
+                  <span>{zh ? '完成' : 'Done'}</span>
                 </div>
                 {activeExtra.sets.map((s, j) => (
                   <div key={j} className={`set-row${s.ok ? ' is-done' : ''}`}>
@@ -607,7 +610,7 @@ export function TrainView({
                       type="number"
                       inputMode="decimal"
                       className="set-input"
-                      aria-label={`Set ${j + 1} weight`}
+                      aria-label={zh ? `第 ${j + 1} 组重量` : `Set ${j + 1} weight`}
                       value={s.w}
                       placeholder="0"
                       onChange={(e) =>
@@ -620,7 +623,7 @@ export function TrainView({
                       type="number"
                       inputMode="numeric"
                       className="set-input"
-                      aria-label={`Set ${j + 1} reps`}
+                      aria-label={zh ? `第 ${j + 1} 组次数` : `Set ${j + 1} reps`}
                       value={s.r}
                       placeholder="10"
                       onChange={(e) =>
@@ -632,7 +635,7 @@ export function TrainView({
                     <button
                       type="button"
                       className={`set-check${s.ok ? ' active' : ''}`}
-                      aria-label={`Mark set ${j + 1} complete`}
+                      aria-label={zh ? `完成第 ${j + 1} 组` : `Mark set ${j + 1} complete`}
                       onClick={() =>
                         updateExtraSet(focusedExtraIndex, j, { ok: !s.ok })
                       }
@@ -648,7 +651,7 @@ export function TrainView({
           {/* Compact Today's Exercise Queue */}
           <div className="queue-panel">
             <div className="queue-head">
-              <span>In this workout</span>
+              <span>{zh ? '本次训练' : 'In this workout'}</span>
             </div>
             <div className="queue-list">
               {session.exercises.map((ex, i) => {
@@ -671,9 +674,9 @@ export function TrainView({
                     <span className="queue-idx">
                       {allDone ? '✓' : i + 1}
                     </span>
-                    <span className="queue-name">{def.name}</span>
+                    <span className="queue-name">{t(def.name)}</span>
                     <span className="queue-meta">
-                      {doneSets}/{ex.sets.length} · {ex.repLabel}
+                      {doneSets}/{ex.sets.length} · {t(ex.repLabel)}
                     </span>
                   </button>
                 );
@@ -693,9 +696,9 @@ export function TrainView({
                     }}
                   >
                     <span className="queue-idx">+</span>
-                    <span className="queue-name">{ext.clip.name}</span>
+                    <span className="queue-name">{t(ext.clip.name)}</span>
                     <span className="queue-meta">
-                      {doneSets}/{ext.sets.length} · Extra
+                      {doneSets}/{ext.sets.length} · {zh ? '追加' : 'Extra'}
                     </span>
                   </button>
                 );
@@ -706,10 +709,10 @@ export function TrainView({
           {/* Bottom Finish + Synced Fuel Ribbon */}
           <div className="train-footer">
             <div className="fuel-sync-note">
-              <span>Daily nutrition target</span>
+              <span>{zh ? '每日营养目标' : 'Daily nutrition target'}</span>
               <strong>
                 {dailyFuelSummary.calories.toLocaleString()} kcal ·{' '}
-                {dailyFuelSummary.protein}g protein
+                {dailyFuelSummary.protein}g {zh ? '蛋白质' : 'protein'}
               </strong>
             </div>
             <button
@@ -717,7 +720,7 @@ export function TrainView({
               className="btn-primary-inline"
               onClick={handleFinishWorkout}
             >
-              Finish workout
+              {zh ? '结束训练' : 'Finish workout'}
             </button>
           </div>
         </div>

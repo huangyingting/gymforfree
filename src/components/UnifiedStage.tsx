@@ -9,6 +9,7 @@ import {
 import { FormLabPlayer } from '@/lib/formLab/player';
 import { Dropdown } from './Dropdown';
 import { Icon } from './Icon';
+import { useLanguage } from './Language';
 
 const models = [
   { id: 'athlete', label: 'Natural', detail: 'Athletic wear' },
@@ -37,6 +38,7 @@ export function UnifiedStage({
   clip, model, onModelChange, selectedMuscleIdx = 0, onSelectMuscleIdx,
   activeMistakeId, onSelectMistakeId, compact,
 }: UnifiedStageProps) {
+  const { zh, t } = useLanguage();
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const fullscreen = useSyncExternalStore(
@@ -105,6 +107,9 @@ export function UnifiedStage({
   }, [playing, slow]);
 
   const lastFrame = Math.max(1, total - 1);
+  const fullscreenLabel = fullscreen
+    ? (zh ? '退出全屏' : 'Exit fullscreen')
+    : (zh ? '全屏观看' : 'View fullscreen');
   return (
     <div ref={stage} className={`stage-shell${compact ? ' stage-compact' : ''}`}>
       <div className="stage-top">
@@ -122,33 +127,32 @@ export function UnifiedStage({
           icon={<Icon name="person" size={17} />} value={model}
           options={models} onChange={onModelChange} />
       </div>
-      <canvas ref={canvas} className="stage-canvas" aria-label={`${clip?.name ?? 'Exercise'} in 3D`} />
+      <canvas ref={canvas} className="stage-canvas" aria-label={zh ? `${t(clip?.name ?? '动作')} 3D 示范` : `${clip?.name ?? 'Exercise'} in 3D`} />
       {!ready && (
         <div className="stage-status" role="status">
           {status.key === key && status.failed
-            ? <button onClick={() => setAttempt(attempt + 1)}>Couldn’t load this move. Retry</button>
-            : 'Loading movement…'}
+            ? <button onClick={() => setAttempt(attempt + 1)}>{zh ? '加载失败，点击重试' : 'Couldn’t load this move. Retry'}</button>
+            : zh ? '正在加载动作…' : 'Loading movement…'}
         </div>
       )}
       <div className="stage-dock">
-        <span className="rotate-hint"><Icon name="rotate" /> Drag to rotate</span>
+        <span className="rotate-hint"><Icon name="rotate" /> {zh ? '拖动旋转' : 'Drag to rotate'}</span>
         <div className="transport-bar">
-          <button onClick={() => setPlaying(!playing)} aria-label={playing ? 'Pause animation' : 'Play animation'}>
+          <button onClick={() => setPlaying(!playing)} aria-label={playing ? (zh ? '暂停动画' : 'Pause animation') : (zh ? '播放动画' : 'Play animation')}>
             <Icon name={playing ? 'pause' : 'play'} size={17} />
           </button>
           <input type="range" min={0} max={lastFrame} value={frame}
             style={{ backgroundSize: `${100 * frame / lastFrame}% 100%` }}
             onChange={(e) => { setPlaying(false); playerRef.current?.seek(Number(e.target.value)); }}
-            aria-label="Scrub repetition frame" />
-          <button aria-label="Toggle slow motion" aria-pressed={slow} onClick={() => setSlow(!slow)}>
+            aria-label={zh ? '调整动作进度' : 'Scrub repetition frame'} />
+          <button aria-label={zh ? '切换慢动作' : 'Toggle slow motion'} aria-pressed={slow} onClick={() => setSlow(!slow)}>
             {slow ? '0.5×' : '1×'}
           </button>
-          <button aria-label="Reset camera" onClick={() => playerRef.current?.resetCamera()}>
+          <button aria-label={zh ? '重置视角' : 'Reset camera'} onClick={() => playerRef.current?.resetCamera()}>
             <Icon name="reset" size={17} />
           </button>
           {fullscreen !== null && !fullscreenDenied && (
-            <button aria-label={fullscreen ? 'Exit fullscreen' : 'View fullscreen'}
-              title={fullscreen ? 'Exit fullscreen' : 'View fullscreen'}
+            <button aria-label={fullscreenLabel} title={fullscreenLabel}
               onClick={() => {
                 const toggle = fullscreen ? document.exitFullscreen() : stage.current?.requestFullscreen();
                 toggle?.catch(() => setFullscreenDenied(true));

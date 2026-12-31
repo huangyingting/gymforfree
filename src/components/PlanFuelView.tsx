@@ -17,6 +17,7 @@ import {
 import { PLAN_QUESTIONS, generateWeeklyPlan } from '@/lib/planner';
 import type { GymState, PlanConfig } from '@/types/gym';
 import { Dropdown } from './Dropdown';
+import { useLanguage } from './Language';
 
 export interface PlanFuelViewProps {
   state: GymState;
@@ -37,6 +38,7 @@ export function PlanFuelView({
   onStartDay,
   onInspectClip,
 }: PlanFuelViewProps) {
+  const { zh, t } = useLanguage();
   const [activePresetId, setActivePresetId] = useState<string | null>(null);
   const [mealFilter, setMealFilter] = useState<'all' | MacroGoal>('all');
   const [loggedMealIds, setLoggedMealIds] = useState<string[]>([]);
@@ -116,9 +118,10 @@ export function PlanFuelView({
   };
 
   const chosenSplit = TRAINING_SPLITS.find((s) => s.id === activePresetId);
+  const blueprint = () => buildBlueprintText(macros, macroInput.goal, chosenSplit, zh);
 
   const handleCopyBlueprint = async () => {
-    const text = buildBlueprintText(macros, macroInput.goal, chosenSplit);
+    const text = blueprint();
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -137,35 +140,35 @@ export function PlanFuelView({
   const fPct = Math.max(5, 100 - pPct - cPct);
 
   return (
-    <section className="planfuel-workspace" aria-label="Plan and Daily Fuel">
+    <section className="planfuel-workspace" aria-label={zh ? '计划与每日营养' : 'Plan and Daily Fuel'}>
       <div className="page-heading">
-        <h1>My <em>plan</em></h1>
+        <h1>{zh ? '我的' : 'My '}<em>{zh ? '计划' : 'plan'}</em></h1>
         <div className="plan-toggle">
-          <button aria-pressed={!nutrition} onClick={() => setNutrition(false)}>Training</button>
-          <button aria-pressed={nutrition} onClick={() => setNutrition(true)}>Nutrition</button>
+          <button aria-pressed={!nutrition} onClick={() => setNutrition(false)}>{zh ? '训练' : 'Training'}</button>
+          <button aria-pressed={nutrition} onClick={() => setNutrition(true)}>{zh ? '营养' : 'Nutrition'}</button>
         </div>
       </div>
       <div className="planfuel-grid">
         <div className="pf-col" hidden={nutrition}>
             <div className="pf-block-head">
-              <h2>{days.length} days a week</h2>
+              <h2>{zh ? `每周训练 ${days.length} 天` : `${days.length} days a week`}</h2>
               <Dropdown label="Program week" value={state.week} onChange={onSetWeek} align="end"
-                options={Array.from({ length: 12 }, (_, i) => ({ id: i + 1, label: `Week ${i + 1}` }))} />
+                options={Array.from({ length: 12 }, (_, i) => ({ id: i + 1, label: zh ? `第 ${i + 1} 周` : `Week ${i + 1}` }))} />
             </div>
 
           <details className="customize">
-            <summary>Customize my routine</summary>
-            <div className="preset-strip" role="group" aria-label="Quick split presets">
+            <summary>{zh ? '定制训练计划' : 'Customize my routine'}</summary>
+            <div className="preset-strip" role="group" aria-label={zh ? '训练模板' : 'Quick split presets'}>
               {TRAINING_SPLITS.map((s) => (
                 <button
                   key={s.id}
                   type="button"
                   className={`preset-chip${activePresetId === s.id ? ' active' : ''}`}
                   onClick={() => applySplitPreset(s)}
-                  title={`${s.days} · ${s.place} · ${s.goal}`}
+                  title={`${t(s.days)} · ${t(s.place)} · ${t(s.goal)}`}
                 >
-                  <strong>{s.title}</strong>
-                  <em>{s.days}</em>
+                  <strong>{t(s.title)}</strong>
+                  <em>{t(s.days)}</em>
                 </button>
               ))}
             </div>
@@ -174,7 +177,7 @@ export function PlanFuelView({
             <div className="setup-matrix">
               {PLAN_QUESTIONS.map((q) => (
                 <div key={q.key} className="setup-row">
-                  <span className="setup-label">{q.label}</span>
+                  <span className="setup-label">{t(q.label)}</span>
                   <div className="setup-pills">
                     {q.options.map((opt) => (
                       <button
@@ -183,7 +186,7 @@ export function PlanFuelView({
                         className={`pill-sm${state.plan[q.key] === opt.value ? ' active' : ''}`}
                         onClick={() => handlePlanChange(q.key, opt.value)}
                       >
-                        {opt.label}
+                        {zh && opt.label === 'Muscle' ? '增肌' : t(opt.label)}
                       </button>
                     ))}
                   </div>
@@ -198,21 +201,21 @@ export function PlanFuelView({
                 <div key={day.name} className="schedule-day">
                   <div className="schedule-day-head">
                     <div>
-                      <span className="schedule-day-idx">Day {dayIdx + 1}</span>
-                      <strong>{day.name}</strong>
-                      <em>{day.items.length} exercises</em>
+                      <span className="schedule-day-idx">{zh ? `第 ${dayIdx + 1} 天` : `Day ${dayIdx + 1}`}</span>
+                      <strong>{t(day.name)}</strong>
+                      <em>{day.items.length} {zh ? '个动作' : 'exercises'}</em>
                     </div>
                     <button
                       type="button"
                       className="btn-start-day"
                       onClick={() => onStartDay(dayIdx)}
                     >
-                      Start →
+                      {zh ? '开始' : 'Start'} →
                     </button>
                   </div>
 
                   <details className="schedule-moves" open={dayIdx === (state.cur?.dayIndex ?? 0)}>
-                    <summary>View exercises</summary>
+                    <summary>{zh ? '查看动作' : 'View exercises'}</summary>
                     {day.items.map((item) => (
                       <button
                         key={item.exercise.id}
@@ -221,16 +224,16 @@ export function PlanFuelView({
                         onClick={() =>
                           onInspectClip(getClipIdForExercise(item.exercise.id))
                         }
-                        title="See this move in 3D"
+                        title={zh ? '查看 3D 动作示范' : 'See this move in 3D'}
                       >
                         <span>
-                          {item.exercise.name}
+                          {t(item.exercise.name)}
                           {DEMO_VARIATIONS[item.exercise.id] && (
-                            <small>Demo: {DEMO_VARIATIONS[item.exercise.id]}</small>
+                            <small>{zh ? '示范：' : 'Demo: '}{t(DEMO_VARIATIONS[item.exercise.id] ?? '')}</small>
                           )}
                         </span>
                         <em>
-                          {item.sets} × {item.repLabel}
+                          {item.sets} × {t(item.repLabel)}
                         </em>
                       </button>
                     ))}
@@ -245,8 +248,8 @@ export function PlanFuelView({
             <div className="pf-block">
               <div className="pf-block-head">
                 <div>
-                  <span className="pf-eyebrow">Logged Sessions</span>
-                  <h3>Recent History ({state.log.length})</h3>
+                  <span className="pf-eyebrow">{zh ? '训练记录' : 'Logged Sessions'}</span>
+                  <h3>{zh ? '最近训练' : 'Recent History'} ({state.log.length})</h3>
                 </div>
               </div>
               <div className="history-list">
@@ -261,12 +264,11 @@ export function PlanFuelView({
                     return (
                       <div key={`${entry.date}-${idx}`} className="history-row">
                         <span>
-                          <strong>{entry.name ?? 'Session'}</strong> · W
-                          {entry.week ?? 1}
+                          <strong>{entry.name ? t(entry.name) : zh ? '训练' : 'Session'}</strong> · {zh ? `第 ${entry.week ?? 1} 周` : `W${entry.week ?? 1}`}
                         </span>
                         <em>
-                          {setCount} sets ·{' '}
-                          {new Date(entry.date).toLocaleDateString()}
+                          {setCount} {zh ? '组' : 'sets'} ·{' '}
+                          {new Date(entry.date).toLocaleDateString(zh ? 'zh-CN' : undefined)}
                         </em>
                       </div>
                     );
@@ -280,9 +282,9 @@ export function PlanFuelView({
           <div className="pf-block">
             <div className="pf-block-head">
               <div>
-                <h2>Daily targets</h2>
+                <h2>{zh ? '每日目标' : 'Daily targets'}</h2>
               </div>
-              <div className="unit-toggle" role="group" aria-label="Body measurement unit">
+              <div className="unit-toggle" role="group" aria-label={zh ? '身体测量单位' : 'Body measurement unit'}>
                 <button
                   type="button"
                   className={macroInput.unit === 'metric' ? 'active' : ''}
@@ -304,20 +306,20 @@ export function PlanFuelView({
             <div className="macro-readout">
               <div className="macro-kcal">
                 <strong>{macros.kcal.toLocaleString()}</strong>
-                <span>kcal / day</span>
+                <span>{zh ? '千卡 / 天' : 'kcal / day'}</span>
               </div>
               <div className="macro-triad">
                 <div className="macro-stat is-p">
                   <strong>{macros.protein}g</strong>
-                  <span>Protein</span>
+                  <span>{zh ? '蛋白质' : 'Protein'}</span>
                 </div>
                 <div className="macro-stat is-c">
                   <strong>{macros.carbs}g</strong>
-                  <span>Carbs</span>
+                  <span>{zh ? '碳水' : 'Carbs'}</span>
                 </div>
                 <div className="macro-stat is-f">
                   <strong>{macros.fat}g</strong>
-                  <span>Fat</span>
+                  <span>{zh ? '脂肪' : 'Fat'}</span>
                 </div>
               </div>
             </div>
@@ -329,14 +331,14 @@ export function PlanFuelView({
             </div>
 
             <p className="macro-outlook">
-              {macros.projection} · Target <strong>{macros.steps}</strong> steps/day.
+              {t(macros.projection)} · {zh ? '每日目标' : 'Target'} <strong>{macros.steps}</strong> {zh ? '步' : 'steps/day.'}
             </p>
 
             <details className="customize">
-            <summary>Adjust my targets</summary>
+            <summary>{zh ? '调整我的目标' : 'Adjust my targets'}</summary>
             <div className="macro-inputs">
               <label>
-                <span>Goal</span>
+                <span>{t('Goal')}</span>
                 <Dropdown<MacroGoal> label="Goal" value={macroInput.goal}
                   onChange={(goal) => onUpdateMacroInput((p) => ({ ...p, goal }))}
                   options={[
@@ -347,14 +349,14 @@ export function PlanFuelView({
               </label>
 
               <label>
-                <span>Sex</span>
+                <span>{t('Sex')}</span>
                 <Dropdown<MacroInput['sex']> label="Sex" value={macroInput.sex}
                   onChange={(sex) => onUpdateMacroInput((p) => ({ ...p, sex }))}
                   options={[{ id: 'female', label: 'Female' }, { id: 'male', label: 'Male' }]} />
               </label>
 
               <label>
-                <span>Weight ({macroInput.unit === 'metric' ? 'kg' : 'lb'})</span>
+                <span>{zh ? '体重' : 'Weight'} ({macroInput.unit === 'metric' ? 'kg' : 'lb'})</span>
                 <input
                   type="number"
                   value={macroInput.weight}
@@ -368,7 +370,7 @@ export function PlanFuelView({
               </label>
 
               <label>
-                <span>Height ({macroInput.unit === 'metric' ? 'cm' : 'in'})</span>
+                <span>{zh ? '身高' : 'Height'} ({macroInput.unit === 'metric' ? 'cm' : 'in'})</span>
                 <input
                   type="number"
                   value={macroInput.height}
@@ -382,7 +384,7 @@ export function PlanFuelView({
               </label>
 
               <label>
-                <span>Age</span>
+                <span>{zh ? '年龄' : 'Age'}</span>
                 <input
                   type="number"
                   value={macroInput.age}
@@ -396,7 +398,7 @@ export function PlanFuelView({
               </label>
 
               <label>
-                <span>Activity</span>
+                <span>{t('Activity')}</span>
                 <Dropdown label="Activity" value={macroInput.activityMult}
                   onChange={(activityMult) => onUpdateMacroInput((p) => ({ ...p, activityMult }))}
                   options={[
@@ -413,7 +415,7 @@ export function PlanFuelView({
           <div className="pf-block">
             <div className="pf-block-head">
               <div>
-                <h3>Today’s meals</h3>
+                <h3>{zh ? '今日餐食' : 'Today’s meals'}</h3>
               </div>
               <div className="meal-filter-pills">
                 {(['all', 'cut', 'recomp', 'bulk'] as const).map((g) => (
@@ -423,7 +425,7 @@ export function PlanFuelView({
                     className={`pill-xs${mealFilter === g ? ' active' : ''}`}
                     onClick={() => setMealFilter(g)}
                   >
-                    {g === 'all' ? 'All' : g.charAt(0).toUpperCase() + g.slice(1)}
+                    {zh ? t(g) : g.charAt(0).toUpperCase() + g.slice(1)}
                   </button>
                 ))}
               </div>
@@ -432,10 +434,10 @@ export function PlanFuelView({
             {/* Live daily intake progress */}
             <div className="intake-strip">
               <div>
-                <span>Logged Today</span>
+                <span>{zh ? '今日已摄入' : 'Logged Today'}</span>
                 <strong>
                   {loggedTotals.kcal} / {macros.kcal} kcal · {loggedTotals.protein} /{' '}
-                  {macros.protein}g protein
+                  {macros.protein}g {zh ? '蛋白质' : 'protein'}
                 </strong>
               </div>
               {loggedMealIds.length > 0 && (
@@ -444,7 +446,7 @@ export function PlanFuelView({
                   className="link-btn"
                   onClick={() => setLoggedMealIds([])}
                 >
-                  Clear
+                  {zh ? '清空' : 'Clear'}
                 </button>
               )}
             </div>
@@ -466,11 +468,11 @@ export function PlanFuelView({
                           setExpandedMealId(open ? null : meal.id)
                         }
                       >
-                        <span className="meal-title">{meal.title}</span>
+                        <span className="meal-title">{t(meal.title)}</span>
                         <span className="meal-meta">
-                          {meal.time} · {meal.kcal} kcal ·{' '}
-                          <strong>{meal.protein}g P</strong> · {meal.carbs}C ·{' '}
-                          {meal.fat}F
+                          {t(meal.time)} · {meal.kcal} kcal ·{' '}
+                          <strong>{meal.protein}g {zh ? '蛋白质' : 'P'}</strong> · {meal.carbs}{zh ? 'g 碳水' : 'C'} ·{' '}
+                          {meal.fat}{zh ? 'g 脂肪' : 'F'}
                         </span>
                       </button>
                       <button
@@ -478,15 +480,15 @@ export function PlanFuelView({
                         className={`meal-log-btn${logged ? ' active' : ''}`}
                         onClick={() => toggleMealLog(meal.id)}
                       >
-                        {logged ? '✓ Logged' : '+ Log'}
+                        {logged ? (zh ? '✓ 已记录' : '✓ Logged') : (zh ? '+ 记录' : '+ Log')}
                       </button>
                     </div>
                     {open && (
                       <div className="meal-detail">
                         <p className="meal-ings">
-                          {meal.ingredients.join(' · ')}
+                          {meal.ingredients.map(t).join(' · ')}
                         </p>
-                        <p className="meal-steps">{meal.steps}</p>
+                        <p className="meal-steps">{t(meal.steps)}</p>
                       </div>
                     )}
                   </div>
@@ -502,7 +504,7 @@ export function PlanFuelView({
               className="btn-ghost-sm"
               onClick={handleCopyBlueprint}
             >
-              {copied ? '✓ Copied Blueprint' : 'Copy Plan & Macros'}
+              {copied ? (zh ? '✓ 已复制' : '✓ Copied Blueprint') : (zh ? '复制训练与营养计划' : 'Copy Plan & Macros')}
             </button>
             <button
               type="button"
@@ -510,18 +512,18 @@ export function PlanFuelView({
               onClick={() =>
                 downloadTextFile(
                   'gymforfree-blueprint.txt',
-                  buildBlueprintText(macros, macroInput.goal, chosenSplit)
+                  blueprint()
                 )
               }
             >
-              Download .txt
+              {zh ? '下载 .txt' : 'Download .txt'}
             </button>
             <button
               type="button"
               className="btn-ghost-sm"
               onClick={() => window.print()}
             >
-              Print
+              {zh ? '打印' : 'Print'}
             </button>
           </div>
         </div>

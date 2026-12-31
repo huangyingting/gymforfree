@@ -3,6 +3,7 @@
 import * as Select from '@radix-ui/react-select';
 import { useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { useLanguage } from './Language';
 
 interface DropdownProps<T extends string | number> {
   label: string;
@@ -18,6 +19,7 @@ interface DropdownProps<T extends string | number> {
 export function Dropdown<T extends string | number>({
   label, value, options, onChange, icon, className = '', disabled, align = 'start',
 }: DropdownProps<T>) {
+  const { t } = useLanguage();
   const trigger = useRef<HTMLButtonElement>(null);
   const [container, setContainer] = useState<Element | null>(null);
   const selected = options.find((option) => option.id === value);
@@ -35,22 +37,22 @@ export function Dropdown<T extends string | number>({
         if (option) onChange(option.id);
       }}
     >
-      <Select.Trigger ref={trigger} className={`dropdown ${className}`} aria-label={label}>
+      <Select.Trigger ref={trigger} className={`dropdown ${className}`} aria-label={t(label)}>
         {icon}
-        <Select.Value>{selected?.label}</Select.Value>
+        <Select.Value>{selected && t(selected.label)}</Select.Value>
         <Icon name="down" size={16} />
       </Select.Trigger>
       <Select.Portal container={container}>
         <Select.Content className="dropdown-menu" position="popper" align={align}
-          sideOffset={8} collisionPadding={12} aria-label={label}>
+          sideOffset={8} collisionPadding={12} aria-label={t(label)}>
           <Select.ScrollUpButton className="dropdown-scroll"><Icon name="down" size={16} /></Select.ScrollUpButton>
           <Select.Viewport>
             {options.map((option) => (
-              <Select.Item key={option.id} value={`option:${option.id}`} textValue={option.label}
+              <Select.Item key={option.id} value={`option:${option.id}`} textValue={t(option.label)}
                 className="dropdown-item">
                 <span>
-                  <Select.ItemText>{option.label}</Select.ItemText>
-                  {option.detail && <small>{option.detail}</small>}
+                  <Select.ItemText>{t(option.label)}</Select.ItemText>
+                  {option.detail && <small>{t(option.detail)}</small>}
                 </span>
                 <Select.ItemIndicator><Icon name="check" size={18} /></Select.ItemIndicator>
               </Select.Item>

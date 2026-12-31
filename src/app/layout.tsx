@@ -6,6 +6,7 @@ import {
   Plus_Jakarta_Sans,
 } from 'next/font/google';
 import { assetUrl } from '@/lib/assets';
+import { LanguageProvider } from '@/components/Language';
 import './globals.css';
 
 const fontSans = Plus_Jakarta_Sans({
@@ -53,20 +54,6 @@ export const metadata: Metadata = {
     ],
     apple: assetUrl('icon.png'),
   },
-  openGraph: {
-    type: 'website',
-    title: 'Gym for Free · 3D Studio, 684-Clip Form Lab, Splits & Macros',
-    description:
-      'Dual 3D studio figures, a 684-clip Form Lab with mistake breakdowns, 12 curated splits, a 12-week adaptive builder, live macros, and a workout log. Free, with no account.',
-    images: [{ url: assetUrl('og.png'), width: 1200, height: 630 }],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Gym for Free · 3D Studio, 684-Clip Form Lab, Splits & Macros',
-    description:
-      'Dual 3D studio figures, a 684-clip Form Lab with mistake breakdowns, 12 curated splits, a 12-week adaptive builder, live macros, and a workout log. Free, with no account.',
-    images: [assetUrl('og.png')],
-  },
 };
 
 export const viewport: Viewport = {
@@ -77,6 +64,33 @@ export const viewport: Viewport = {
 };
 
 const FONT_CSS = `
+@font-face {
+  font-family: GymSwitchSC;
+  src: url('${assetUrl('f/switch-sc.woff2')}') format('woff2');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: GymSansSC;
+  src: url('${assetUrl('f/sans-sc.woff2')}') format('woff2');
+  font-weight: 400 500;
+  font-display: swap;
+  unicode-range: U+3000-303F, U+4E00-9FFF, U+FF00-FFEF;
+}
+@font-face {
+  font-family: GymSansSC;
+  src: url('${assetUrl('f/sans-sc-bold.woff2')}') format('woff2');
+  font-weight: 600 800;
+  font-display: swap;
+  unicode-range: U+3000-303F, U+4E00-9FFF, U+FF00-FFEF;
+}
+@font-face {
+  font-family: GymSerifSC;
+  src: url('${assetUrl('f/serif-sc-bold.woff2')}') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+  unicode-range: U+3000-303F, U+4E00-9FFF, U+FF00-FFEF;
+}
 @font-face {
   font-family: N;
   src: url('${assetUrl('f/n.woff2')}') format('woff2');
@@ -104,7 +118,7 @@ export default function RootLayout({
       <head>
         <style dangerouslySetInnerHTML={{ __html: FONT_CSS }} />
       </head>
-      <body>{children}</body>
+      <body><LanguageProvider>{children}</LanguageProvider></body>
     </html>
   );
 }
