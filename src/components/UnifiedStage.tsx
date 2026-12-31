@@ -15,10 +15,10 @@ export const MODEL_OPTIONS: Array<{
   label: string;
   short: string;
 }> = [
-  { id: 'athlete', label: 'Athlete', short: 'Athlete' },
+  { id: 'athlete', label: 'Natural', short: 'Natural' },
   { id: 'anatomy', label: 'Anatomy', short: 'Anatomy' },
-  { id: 'lab-f', label: 'Lab ♀', short: 'Lab ♀' },
-  { id: 'lab-m', label: 'Lab ♂', short: 'Lab ♂' },
+  { id: 'lab-f', label: 'Female', short: 'Female' },
+  { id: 'lab-m', label: 'Male', short: 'Male' },
 ];
 
 export interface UnifiedStageProps {
