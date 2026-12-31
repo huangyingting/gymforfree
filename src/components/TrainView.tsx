@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  DEMO_VARIATIONS,
   getClipIdForExercise,
   getCoachingForClip,
 } from '@/data/exerciseCatalog';
@@ -24,6 +25,7 @@ import type {
   WeightUnit,
   WorkoutSession,
 } from '@/types/gym';
+import { Dropdown } from './Dropdown';
 import { UnifiedStage } from './UnifiedStage';
 
 export interface ExtraWorkoutItem {
@@ -149,6 +151,7 @@ export function TrainView({
   const activeExerciseDef = activePlanEx
     ? EXERCISE_BY_ID[activePlanEx.id]
     : null;
+  const variation = activePlanEx && DEMO_VARIATIONS[activePlanEx.id];
 
   const activeClip = useMemo(() => {
     if (activeExtra) return activeExtra.clip;
@@ -336,12 +339,8 @@ export function TrainView({
     <section className="train-workspace" aria-label="Today's Workout Session">
       <div className="page-heading">
         <h1>Today’s <em>workout</em></h1>
-        <select aria-label="Training day" value={session.dayIndex}
-          onChange={(e) => handleSelectDay(Number(e.target.value))}>
-          {days.map((d, i) => (
-            <option key={i} value={i}>Day {i + 1} · {d.name}</option>
-          ))}
-        </select>
+        <Dropdown label="Training day" value={session.dayIndex} onChange={handleSelectDay}
+          options={days.map((day, id) => ({ id, label: `Day ${id + 1} · ${day.name}` }))} />
       </div>
       <div className="train-topbar">
         <progress aria-label="Workout progress" value={totals.done} max={totals.total || 1} />
@@ -437,6 +436,7 @@ export function TrainView({
           {(desktop || showStageMobile) && (
             <>
               <div className="train-stage-box">
+                {variation && <p className="demo-note">Demo: {variation}</p>}
                 <UnifiedStage
                   clip={activeClip}
                   model={model}

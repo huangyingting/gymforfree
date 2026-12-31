@@ -1,17 +1,26 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getClipHighlightIds } from '@/data/exerciseCatalog';
 import {
   FORMLAB_DATA_CDN, FORMLAB_MUSCLE_TO_STUDIO_ID,
   type FormLabCatalogItem, type UnifiedModelId,
 } from '@/data/programs';
 import { FormLabPlayer } from '@/lib/formLab/player';
+import { Dropdown } from './Dropdown';
 import { Icon } from './Icon';
 
-const models: Record<UnifiedModelId, string> = {
-  athlete: 'Natural', anatomy: 'Anatomy', 'lab-f': 'Female', 'lab-m': 'Male',
-};
+const models = [
+  { id: 'athlete', label: 'Natural', detail: 'Athletic wear' },
+  { id: 'anatomy', label: 'Anatomy', detail: 'Muscle detail' },
+  { id: 'lab-f', label: 'Female', detail: 'Muscle highlights' },
+  { id: 'lab-m', label: 'Male', detail: 'Muscle highlights' },
+] as const;
+
+function subscribeFullscreen(sync: () => void) {
+  document.addEventListener('fullscreenchange', sync);
+  return () => document.removeEventListener('fullscreenchange', sync);
+}
 
 interface UnifiedStageProps {
   clip: FormLabCatalogItem | null;
@@ -29,6 +38,13 @@ export function UnifiedStage({
   activeMistakeId, onSelectMistakeId, compact,
 }: UnifiedStageProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const fullscreen = useSyncExternalStore(
+    subscribeFullscreen,
+    () => document.fullscreenEnabled ? Boolean(document.fullscreenElement) : null,
+    () => null,
+  );
+  const [fullscreenDenied, setFullscreenDenied] = useState(false);
   const playerRef = useRef<FormLabPlayer | null>(null);
   const pick = useRef(onSelectMuscleIdx);
   const [attempt, setAttempt] = useState(0);
@@ -90,31 +106,21 @@ export function UnifiedStage({
 
   const lastFrame = Math.max(1, total - 1);
   return (
-    <div className={`stage-shell${compact ? ' stage-compact' : ''}`}>
+    <div ref={stage} className={`stage-shell${compact ? ' stage-compact' : ''}`}>
       <div className="stage-top">
-        <label className={`stage-select${mistake ? ' incorrect' : ''}`}>
-          <Icon name={mistake ? 'alert' : 'check'} size={17} />
-          <span>{mistake?.label ?? 'Good form'}</span>
-          <Icon name="down" size={15} />
-          <select aria-label="Compare form" value={mistake?.id ?? ''} disabled={!ready}
-            onChange={(e) => {
-              const id = e.target.value;
-              if (onSelectMistakeId) onSelectMistakeId(id || null);
-              else setComparison({ clipId: clip?.id ?? '', id });
-            }}>
-            <option value="">Good form</option>
-            <optgroup label="Compare common mistakes">
-              {clip?.mistakes.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-            </optgroup>
-          </select>
-        </label>
-        <label className="stage-select">
-          <Icon name="person" size={17} /> {models[model]} <Icon name="down" size={15} />
-          <select aria-label="Choose model" value={model}
-            onChange={(e) => onModelChange(e.target.value as UnifiedModelId)}>
-            {Object.entries(models).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        </label>
+        <Dropdown
+          label="Compare form" className={`stage-select${mistake ? ' incorrect' : ''}`}
+          icon={<Icon name={mistake ? 'alert' : 'check'} size={17} />}
+          value={mistake?.id ?? ''} disabled={!ready}
+          options={[{ id: '', label: 'Good form' }, ...(clip?.mistakes ?? [])]}
+          onChange={(id) => {
+            if (onSelectMistakeId) onSelectMistakeId(id || null);
+            else setComparison({ clipId: clip?.id ?? '', id });
+          }}
+        />
+        <Dropdown label="Choose model" className="stage-select" align="end"
+          icon={<Icon name="person" size={17} />} value={model}
+          options={models} onChange={onModelChange} />
       </div>
       <canvas ref={canvas} className="stage-canvas" aria-label={`${clip?.name ?? 'Exercise'} in 3D`} />
       {!ready && (
@@ -140,6 +146,16 @@ export function UnifiedStage({
           <button aria-label="Reset camera" onClick={() => playerRef.current?.resetCamera()}>
             <Icon name="reset" size={17} />
           </button>
+          {fullscreen !== null && !fullscreenDenied && (
+            <button aria-label={fullscreen ? 'Exit fullscreen' : 'View fullscreen'}
+              title={fullscreen ? 'Exit fullscreen' : 'View fullscreen'}
+              onClick={() => {
+                const toggle = fullscreen ? document.exitFullscreen() : stage.current?.requestFullscreen();
+                toggle?.catch(() => setFullscreenDenied(true));
+              }}>
+              <Icon name={fullscreen ? 'shrink' : 'expand'} size={18} />
+            </button>
+          )}
         </div>
       </div>
     </div>

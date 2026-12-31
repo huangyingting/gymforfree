@@ -4,6 +4,8 @@ const paths = {
   arrow: 'M4 12h16m-7-7 7 7-7 7',
   down: 'm6 9 6 6 6-6',
   reset: 'M4 10a8 8 0 1 1 1 7M4 4v6h6',
+  expand: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  shrink: 'M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5',
   person: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 1 1 16 0',
   check: 'm4 12 5 5L20 6',
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',

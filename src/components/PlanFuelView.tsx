@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { getClipIdForExercise } from '@/data/exerciseCatalog';
+import { DEMO_VARIATIONS, getClipIdForExercise } from '@/data/exerciseCatalog';
 import {
   PLAN_GOAL_TO_MACRO_GOAL,
   PROTEIN_MEALS,
@@ -16,6 +16,7 @@ import {
 } from '@/data/programs';
 import { PLAN_QUESTIONS, generateWeeklyPlan } from '@/lib/planner';
 import type { GymState, PlanConfig } from '@/types/gym';
+import { Dropdown } from './Dropdown';
 
 export interface PlanFuelViewProps {
   state: GymState;
@@ -148,19 +149,8 @@ export function PlanFuelView({
         <div className="pf-col" hidden={nutrition}>
             <div className="pf-block-head">
               <h2>{days.length} days a week</h2>
-              <div className="week-picker">
-                <select
-                  value={state.week}
-                  onChange={(e) => onSetWeek(Number(e.target.value))}
-                  aria-label="Program week"
-                >
-                  {Array.from({ length: 12 }, (_, i) => i + 1).map((w) => (
-                    <option key={w} value={w}>
-                      Week {w}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <Dropdown label="Program week" value={state.week} onChange={onSetWeek} align="end"
+                options={Array.from({ length: 12 }, (_, i) => ({ id: i + 1, label: `Week ${i + 1}` }))} />
             </div>
 
           <details className="customize">
@@ -233,7 +223,12 @@ export function PlanFuelView({
                         }
                         title="See this move in 3D"
                       >
-                        <span>{item.exercise.name}</span>
+                        <span>
+                          {item.exercise.name}
+                          {DEMO_VARIATIONS[item.exercise.id] && (
+                            <small>Demo: {DEMO_VARIATIONS[item.exercise.id]}</small>
+                          )}
+                        </span>
                         <em>
                           {item.sets} × {item.repLabel}
                         </em>
@@ -342,35 +337,20 @@ export function PlanFuelView({
             <div className="macro-inputs">
               <label>
                 <span>Goal</span>
-                <select
-                  value={macroInput.goal}
-                  onChange={(e) =>
-                    onUpdateMacroInput((p) => ({
-                      ...p,
-                      goal: e.target.value as MacroGoal,
-                    }))
-                  }
-                >
-                  <option value="cut">Cut (-450 kcal)</option>
-                  <option value="recomp">Recomp (Maint.)</option>
-                  <option value="bulk">Lean Bulk (+300)</option>
-                </select>
+                <Dropdown<MacroGoal> label="Goal" value={macroInput.goal}
+                  onChange={(goal) => onUpdateMacroInput((p) => ({ ...p, goal }))}
+                  options={[
+                    { id: 'cut', label: 'Cut (-450 kcal)' },
+                    { id: 'recomp', label: 'Recomp (Maint.)' },
+                    { id: 'bulk', label: 'Lean Bulk (+300)' },
+                  ]} />
               </label>
 
               <label>
                 <span>Sex</span>
-                <select
-                  value={macroInput.sex}
-                  onChange={(e) =>
-                    onUpdateMacroInput((p) => ({
-                      ...p,
-                      sex: e.target.value as 'female' | 'male',
-                    }))
-                  }
-                >
-                  <option value="female">Female</option>
-                  <option value="male">Male</option>
-                </select>
+                <Dropdown<MacroInput['sex']> label="Sex" value={macroInput.sex}
+                  onChange={(sex) => onUpdateMacroInput((p) => ({ ...p, sex }))}
+                  options={[{ id: 'female', label: 'Female' }, { id: 'male', label: 'Male' }]} />
               </label>
 
               <label>
@@ -417,20 +397,14 @@ export function PlanFuelView({
 
               <label>
                 <span>Activity</span>
-                <select
-                  value={macroInput.activityMult}
-                  onChange={(e) =>
-                    onUpdateMacroInput((p) => ({
-                      ...p,
-                      activityMult: Number(e.target.value),
-                    }))
-                  }
-                >
-                  <option value={1.2}>Sedentary</option>
-                  <option value={1.375}>Light (1–2d)</option>
-                  <option value={1.55}>Moderate (3–5d)</option>
-                  <option value={1.725}>High (6d)</option>
-                </select>
+                <Dropdown label="Activity" value={macroInput.activityMult}
+                  onChange={(activityMult) => onUpdateMacroInput((p) => ({ ...p, activityMult }))}
+                  options={[
+                    { id: 1.2, label: 'Sedentary' },
+                    { id: 1.375, label: 'Light (1–2d)' },
+                    { id: 1.55, label: 'Moderate (3–5d)' },
+                    { id: 1.725, label: 'High (6d)' },
+                  ]} />
               </label>
             </div>
             </details>

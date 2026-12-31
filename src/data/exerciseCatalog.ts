@@ -1,4 +1,4 @@
-import { EXERCISE_BY_ID, EXERCISES } from '@/data/exercises';
+import { EXERCISES } from '@/data/exercises';
 import {
   FORMLAB_MUSCLE_TO_STUDIO_ID,
   type FormLabCatalogItem,
@@ -81,6 +81,8 @@ export function inferClipEquipment(
   item: Pick<FormLabCatalogItem, 'id' | 'name' | 'set'>
 ): Exclude<EquipmentFilterId, 'all'> {
   const s = `${item.id} ${item.name}`.toLowerCase();
+  if (item.id === 'towel-slide-leg-curl' || item.id.startsWith('bodyweight-')) return 'bodyweight';
+  if (item.id === 'floor-press') return 'dumbbell';
   if (/kettlebell/.test(s)) return 'kettlebell';
   if (/cable|lat-pulldown|lat pulldown|face-pull|pushdown/.test(s)) return 'cable';
   if (
@@ -122,27 +124,24 @@ export function getClipHighlightIds(item: FormLabCatalogItem): {
   };
 }
 
-/**
- * 100%-verified exact mapping from every one of the 79 adaptive workout
- * exercises (`src/data/exercises.ts`) to a real 684-clip motion-capture ID.
- */
+// Some plan exercises share a clip or have only a related demonstration.
 export const EXERCISE_TO_CLIP_ID: Record<string, string> = {
   squat: 'bodyweight-squat',
   wallsit: 'wall-sit',
-  lunge: 'bodyweight-reverse-lunge',
+  lunge: 'dumbbell-goblet-split-squat',
   goblet: 'dumbbell-goblet-squat',
-  bss: 'bulgarian-split-squat',
+  bss: 'dumbbell-bulgarian-split-squat',
   backsquat: 'barbell-squat',
   legpress: 'machine-leg-press',
   legext: 'machine-leg-extension',
   bridge: 'glute-bridge',
-  kick: 'cable-kickback',
+  kick: 'quadruped-bent-knee-hip-extension',
   step: 'dumbbell-step-up-low',
   rdlg: 'deficit-dumbbell-romanian-deadlift',
   hip: 'barbell-hip-thrust',
   cablek: 'cable-kickback',
-  slide: 'nordic-hamstring-curl',
-  good: 'dumbbell-good-morning',
+  slide: 'towel-slide-leg-curl',
+  good: 'hip-hinge-drill',
   curlh: 'lying-leg-curl',
   dead: 'barbell-deadlift',
   sumo: 'dumbbell-sumo-squat',
@@ -152,7 +151,7 @@ export const EXERCISE_TO_CLIP_ID: Record<string, string> = {
   calfdb: 'dumbbell-single-leg-calf-raise',
   calfg: 'standing-calf-raise-machine',
   toe: 'tibialis-raise',
-  toed: 'dumbbell-tibialis-raise',
+  toed: 'heel-and-toe-walks',
   toeg: 'tibialis-raise',
   push: 'push-up',
   kneep: 'bodyweight-knee-push-ups',
@@ -167,16 +166,16 @@ export const EXERCISE_TO_CLIP_ID: Record<string, string> = {
   crow: 'machine-seated-cable-row',
   pull: 'pull-ups',
   pulld: 'lat-pulldown',
-  superl: 'dumbbell-superman',
+  superl: 'supermans',
   pike: 'pike-push-up',
   ohp: 'standing-dumbbell-overhead-press',
   lat: 'dumbbell-lateral-raise',
   front: 'dumbbell-front-raise',
   press: 'barbell-overhead-press',
   face: 'cable-bar-face-pull',
-  rfly: 'dumbbell-laying-reverse-fly',
+  rfly: 'dumbbell-rear-delt-fly',
   shrug: 'dumbbell-shrug',
-  shrugb: 'suspension-y-raise',
+  shrugb: 'prone-y-t-raises',
   shrugg: 'barbell-shrug',
   curl: 'dumbbell-curl',
   chin: 'chin-ups',
@@ -198,21 +197,46 @@ export const EXERCISE_TO_CLIP_ID: Record<string, string> = {
   rtw: 'bodyweight-russian-twist',
   rtwg: 'dumbbell-russian-twist',
   bird: 'bird-dog',
-  sup: 'dumbbell-superman',
+  sup: 'supermans',
   swing: 'kettlebell-swing',
   bext: 'back-extension',
   legr: 'lying-straight-leg-raise',
   climb: 'mountain-climber',
-  marchd: 'hanging-knee-raises',
+  marchd: 'dumbbell-farmer-carry',
   hangf: 'hanging-knee-raises',
-  legout: 'lying-straight-leg-raise',
+  legout: 'standing-cable-hip-abduction',
 };
 
-const CLIP_TO_EXERCISE_ID = new Map<string, string>();
-for (const [exId, clipId] of Object.entries(EXERCISE_TO_CLIP_ID)) {
-  if (!CLIP_TO_EXERCISE_ID.has(clipId)) {
-    CLIP_TO_EXERCISE_ID.set(clipId, exId);
-  }
+export const DEMO_VARIATIONS: Partial<Record<string, string>> = {
+  lunge: 'Holding a dumbbell instead of bodyweight',
+  rdlg: 'Deficit variation',
+  good: 'Hip hinge drill',
+  calf: 'Single leg',
+  calfdb: 'Single leg',
+  toed: 'Heel and toe walks without weights',
+  toeg: 'Standard tempo',
+  inv: 'Bar instead of a table',
+  superl: 'Superman without the elbow pull',
+  shrugb: 'Includes both Y and T raises',
+  diam: 'Diamond hand position',
+  situp: 'Unweighted sit-up',
+  rtwg: 'Dumbbell instead of a plate',
+  swing: 'Kettlebell instead of a dumbbell',
+  marchd: 'Farmer carry shows the hold, not the high-knee march',
+  hangf: 'Standard tempo',
+  legout: 'Cable resistance instead of bodyweight',
+};
+
+const CLIP_EXERCISES = new Map<string, typeof EXERCISES>();
+for (const exercise of EXERCISES) {
+  const clipId = EXERCISE_TO_CLIP_ID[exercise.id];
+  const exercises = CLIP_EXERCISES.get(clipId) ?? [];
+  exercises.push(exercise);
+  CLIP_EXERCISES.set(clipId, exercises);
+}
+
+export function getPlanExercisesForClip(clipId: string) {
+  return CLIP_EXERCISES.get(clipId) ?? [];
 }
 
 export function getClipIdForExercise(exerciseId: string): string {
@@ -222,9 +246,7 @@ export function getClipIdForExercise(exerciseId: string): string {
 export function getCoachingForClip(
   clipId: string
 ): { cue: string; watchFor: string; exerciseId: string } | null {
-  const exId = CLIP_TO_EXERCISE_ID.get(clipId);
-  if (!exId) return null;
-  const ex = EXERCISE_BY_ID[exId];
+  const ex = getPlanExercisesForClip(clipId).find((item) => !DEMO_VARIATIONS[item.id]);
   if (!ex) return null;
   return { cue: ex.cue, watchFor: ex.watchFor, exerciseId: ex.id };
 }
