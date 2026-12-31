@@ -292,6 +292,7 @@ export class FormLabPlayer {
           ? 'lab-f'
           : modelOrSex;
     const sex: FormLabSex = model === 'lab-m' ? 'male' : 'female';
+    this.request?.abort();
     this.activeModel = model;
     if (highlight) {
       this.glbHighlightPrimary = highlight.primary;
@@ -314,7 +315,6 @@ export class FormLabPlayer {
     const prevWrong = prevSameClip ? this.showingWrong : false;
     const prevSelectedMuscle = prevSameClip ? this.selectedMuscle : 0;
 
-    this.request?.abort();
     const request = (this.request = new AbortController());
     const clip = await this.library.clip(id, sex, request.signal);
     const { rig, prop, stationary, pieces = [], rigid = [] } = clip.header;
@@ -410,7 +410,7 @@ export class FormLabPlayer {
     this.selectedMuscle = prevSelectedMuscle;
     this.opacity = shares.map((o) => 0.8 * o);
     this.homeView = this.computeView(clip.header.camera);
-    this.controls.autoRotate = !prefersReducedMotion();
+    this.controls.autoRotate = false;
     if (!prevSameClip) {
       this.applyCameraView(this.homeView);
     }
@@ -419,29 +419,6 @@ export class FormLabPlayer {
     this.resize();
     this.wake();
     return true;
-  }
-
-  async setModel(model: PlayerModelId) {
-    if (this.disposed) return;
-    this.activeModel = model;
-    if (!this.loaded) return;
-    const neededSex: FormLabSex = model === 'lab-m' ? 'male' : 'female';
-    if (this.loaded.sex !== neededSex) {
-      await this.load(
-        this.loaded.id,
-        model,
-        this.opacity.map((o) => o / 0.8),
-        {
-          primary: this.glbHighlightPrimary,
-          secondary: this.glbHighlightSecondary,
-        }
-      );
-      return;
-    }
-    await this.attachActiveAvatar();
-    this.drawPose();
-    this.repaint();
-    this.wake();
   }
 
   setGlbHighlight(primary: number, secondary: number[]) {
@@ -775,7 +752,7 @@ export class FormLabPlayer {
 
   private computeView({ center, from, height, width }: FramingSpec): CameraView {
     const tall =
-      Math.max(height, width / Math.max(0.5, this.camera.aspect)) * 1.14;
+      Math.max(height, width / Math.max(0.5, this.camera.aspect)) * 1.02;
     return {
       target: new THREE.Vector3(...center),
       from: new THREE.Vector3(...from).normalize(),

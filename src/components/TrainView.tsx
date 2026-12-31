@@ -88,8 +88,18 @@ export function TrainView({
   const [restSeconds, setRestSeconds] = useState(0);
   const [restPreset, setRestPreset] = useState(90);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [showStageMobile, setShowStageMobile] = useState(true);
+  const [showStageMobile, setShowStageMobile] = useState(!focusedExtraClipId);
+  const [desktop, setDesktop] = useState(false);
+  const workout = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 801px)');
+    const sync = () => setDesktop(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
 
   // Rest countdown
   useEffect(() => {
@@ -188,6 +198,7 @@ export function TrainView({
 
   const handleSelectDay = (dayIdx: number) => {
     onClearFocusedExtra();
+    if (dayIdx === session.dayIndex) return;
     setSelectedExIndex(0);
     setSavedNotice(null);
     onSaveSession(buildWorkoutSession(state.plan, state.week, dayIdx));
@@ -290,13 +301,18 @@ export function TrainView({
         logged.push({ id: ex.id, sets: doneSets });
       }
     }
-    if (logged.length === 0 && extraItems.every((e) => e.sets.every((s) => !s.ok))) {
+    for (const { clip, sets } of extraItems) {
+      const completed = sets.filter((s) => s.ok).map((s) => ({
+        w: toKgWeight(parseNumericInput(s.w), state.unit),
+        r: Math.max(1, parseNumericInput(s.r) || 10),
+      }));
+      if (completed.length) logged.push({ id: clip.id, sets: completed });
+    }
+    if (!logged.length) {
       setSavedNotice('Check at least one completed set before finishing.');
       return;
     }
-    if (logged.length > 0) {
-      onCommitWorkout(session.name, state.week, logged);
-    }
+    onCommitWorkout(session.name, state.week, logged);
     // Reset sets for next time
     onSaveSession(
       buildWorkoutSession(state.plan, state.week, (session.dayIndex + 1) % days.length)
@@ -318,24 +334,17 @@ export function TrainView({
 
   return (
     <section className="train-workspace" aria-label="Today's Workout Session">
-      {/* Top Session Control Strip */}
-      <div className="train-topbar">
-        <div className="day-strip" role="tablist" aria-label="Training day">
+      <div className="page-heading">
+        <h1>Today’s <em>workout</em></h1>
+        <select aria-label="Training day" value={session.dayIndex}
+          onChange={(e) => handleSelectDay(Number(e.target.value))}>
           {days.map((d, i) => (
-            <button
-              key={d.name}
-              type="button"
-              role="tab"
-              aria-selected={session.dayIndex === i}
-              className={`day-tab${session.dayIndex === i ? ' active' : ''}`}
-              onClick={() => handleSelectDay(i)}
-            >
-              <span>Day {i + 1}</span>
-              <em>{d.name}</em>
-            </button>
+            <option key={i} value={i}>Day {i + 1} · {d.name}</option>
           ))}
-        </div>
-
+        </select>
+      </div>
+      <div className="train-topbar">
+        <progress aria-label="Workout progress" value={totals.done} max={totals.total || 1} />
         <div className="train-metrics">
           <div className="progress-pill">
             <strong>
@@ -413,18 +422,19 @@ export function TrainView({
       )}
 
       {/* Main 2-Column Gym Floor Split */}
-      <div className="train-grid">
+      <div className="train-grid" ref={workout}>
         {/* LEFT: Live 3D Form Coach */}
-        <div className={`train-stage-pane${showStageMobile ? '' : ' is-collapsed'}`}>
+        <div className="train-stage-pane">
           <button
             type="button"
             className="mobile-stage-toggle"
+            aria-expanded={showStageMobile}
             onClick={() => setShowStageMobile((v) => !v)}
           >
-            {showStageMobile ? 'Hide 3D Coach ▲' : 'Show 3D Form Coach ▼'}
+            {showStageMobile ? 'Hide demonstration −' : 'Show demonstration +'}
           </button>
 
-          {showStageMobile && (
+          {(desktop || showStageMobile) && (
             <>
               <div className="train-stage-box">
                 <UnifiedStage
@@ -437,12 +447,8 @@ export function TrainView({
 
               {activeCoaching && (
                 <div className="train-cue-bar">
-                  <p>
-                    <strong>Cue:</strong> {activeCoaching.cue}
-                  </p>
-                  <p className="is-warn">
-                    <strong>Watch:</strong> {activeCoaching.watchFor}
-                  </p>
+                  <p>{activeCoaching.cue}</p>
+                  <details><summary>What to avoid</summary>{activeCoaching.watchFor}</details>
                 </div>
               )}
             </>
@@ -477,7 +483,7 @@ export function TrainView({
                       className="btn-ghost-sm"
                       onClick={() => onOpenStudioClip(activeClip.id)}
                     >
-                      Inspect 3D
+                      Explore
                     </button>
                   )}
                 </div>
@@ -569,7 +575,7 @@ export function TrainView({
               <div className="logger-head">
                 <div>
                   <span className="logger-eyebrow">
-                    Added from Studio · {activeExtra.clip.muscles[0]?.name}
+                    Added exercise · {activeExtra.clip.muscles[0]?.name}
                   </span>
                   <h3>{activeExtra.clip.name}</h3>
                 </div>
@@ -601,6 +607,7 @@ export function TrainView({
                       type="number"
                       inputMode="decimal"
                       className="set-input"
+                      aria-label={`Set ${j + 1} weight`}
                       value={s.w}
                       placeholder="0"
                       onChange={(e) =>
@@ -613,6 +620,7 @@ export function TrainView({
                       type="number"
                       inputMode="numeric"
                       className="set-input"
+                      aria-label={`Set ${j + 1} reps`}
                       value={s.r}
                       placeholder="10"
                       onChange={(e) =>
@@ -624,6 +632,7 @@ export function TrainView({
                     <button
                       type="button"
                       className={`set-check${s.ok ? ' active' : ''}`}
+                      aria-label={`Mark set ${j + 1} complete`}
                       onClick={() =>
                         updateExtraSet(focusedExtraIndex, j, { ok: !s.ok })
                       }
@@ -639,8 +648,7 @@ export function TrainView({
           {/* Compact Today's Exercise Queue */}
           <div className="queue-panel">
             <div className="queue-head">
-              <span>Today&apos;s Queue · {session.name}</span>
-              <em>Tap any exercise to inspect &amp; log</em>
+              <span>In this workout</span>
             </div>
             <div className="queue-list">
               {session.exercises.map((ex, i) => {
@@ -657,6 +665,7 @@ export function TrainView({
                     onClick={() => {
                       onClearFocusedExtra();
                       setSelectedExIndex(i);
+                      workout.current?.scrollIntoView();
                     }}
                   >
                     <span className="queue-idx">
@@ -678,12 +687,15 @@ export function TrainView({
                     key={ext.clip.id}
                     type="button"
                     className={`queue-row is-extra${isActive ? ' active' : ''}`}
-                    onClick={() => onFocusExtra(ext.clip.id)}
+                    onClick={() => {
+                      onFocusExtra(ext.clip.id);
+                      workout.current?.scrollIntoView();
+                    }}
                   >
                     <span className="queue-idx">+</span>
                     <span className="queue-name">{ext.clip.name}</span>
                     <span className="queue-meta">
-                      {doneSets}/{ext.sets.length} · Studio
+                      {doneSets}/{ext.sets.length} · Extra
                     </span>
                   </button>
                 );
@@ -694,7 +706,7 @@ export function TrainView({
           {/* Bottom Finish + Synced Fuel Ribbon */}
           <div className="train-footer">
             <div className="fuel-sync-note">
-              <span>Post-workout fuel target</span>
+              <span>Daily nutrition target</span>
               <strong>
                 {dailyFuelSummary.calories.toLocaleString()} kcal ·{' '}
                 {dailyFuelSummary.protein}g protein
@@ -705,7 +717,7 @@ export function TrainView({
               className="btn-primary-inline"
               onClick={handleFinishWorkout}
             >
-              Finish &amp; Save Workout
+              Finish workout
             </button>
           </div>
         </div>

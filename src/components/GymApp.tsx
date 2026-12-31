@@ -24,6 +24,7 @@ import type {
   WorkoutSession,
 } from '@/types/gym';
 import { LogoMark } from './LogoMark';
+import { Icon } from './Icon';
 import { PlanFuelView } from './PlanFuelView';
 import { SearchDialog } from './SearchDialog';
 import { StudioView } from './StudioView';
@@ -46,6 +47,7 @@ export function GymApp() {
     null
   );
   const [searchOpen, setSearchOpen] = useState(false);
+  const [catalogError, setCatalogError] = useState(false);
 
   // Hydrate persisted state safely after SSR hydration
   useEffect(() => {
@@ -89,7 +91,7 @@ export function GymApp() {
       .then((items) => {
         if (!cancelled && Array.isArray(items)) setCatalog(items);
       })
-      .catch(() => {});
+      .catch(() => { if (!cancelled) setCatalogError(true); });
     return () => {
       cancelled = true;
     };
@@ -136,6 +138,7 @@ export function GymApp() {
 
   const switchTab = useCallback((next: AppTab) => {
     setTab(next);
+    window.scrollTo(0, 0);
     try {
       window.history.replaceState(null, '', `#${next}`);
     } catch {
@@ -271,27 +274,27 @@ export function GymApp() {
           <span>GymForFree</span>
         </button>
 
-        <nav className="app-tabs" aria-label="Primary workspace">
+        <nav className="app-tabs" aria-label="Main navigation">
           <button
             type="button"
             className={`app-tab${tab === 'studio' ? ' active' : ''}`}
             onClick={() => switchTab('studio')}
           >
-            Studio
+            <Icon name="explore" /> Explore
           </button>
           <button
             type="button"
             className={`app-tab${tab === 'train' ? ' active' : ''}`}
             onClick={() => switchTab('train')}
           >
-            Train
+            <Icon name="workout" /> Workout
           </button>
           <button
             type="button"
             className={`app-tab${tab === 'plan' ? ' active' : ''}`}
             onClick={() => switchTab('plan')}
           >
-            Plan &amp; Fuel
+            <Icon name="plan" /> My plan
           </button>
         </nav>
 
@@ -302,8 +305,8 @@ export function GymApp() {
             onClick={() => setSearchOpen(true)}
             aria-label="Search 684 exercises"
           >
-            <span>Search 684 moves…</span>
-            <kbd>⌘K</kbd>
+            <Icon name="search" />
+            <span>Find an exercise</span>
           </button>
           <a
             href={SITE_X_URL}
@@ -319,7 +322,10 @@ export function GymApp() {
       </header>
 
       <main className="app-main">
-        {tab === 'studio' && (
+        {catalogError && (
+          <p role="alert">Could not load exercises. <button className="link-btn" onClick={() => location.reload()}>Try again</button></p>
+        )}
+        {tab === 'studio' && !catalogError && (
           <StudioView
             catalog={catalog}
             activeClipId={activeClipId}
@@ -327,6 +333,7 @@ export function GymApp() {
             model={model}
             onModelChange={handleModelChange}
             onTrainExercise={handleTrainClip}
+            onBrowse={() => setSearchOpen(true)}
           />
         )}
 
@@ -361,30 +368,6 @@ export function GymApp() {
           />
         )}
       </main>
-
-      <nav className="mobile-tabbar" aria-label="Mobile navigation">
-        <button
-          type="button"
-          className={tab === 'studio' ? 'active' : ''}
-          onClick={() => switchTab('studio')}
-        >
-          <span>Studio</span>
-        </button>
-        <button
-          type="button"
-          className={tab === 'train' ? 'active' : ''}
-          onClick={() => switchTab('train')}
-        >
-          <span>Train</span>
-        </button>
-        <button
-          type="button"
-          className={tab === 'plan' ? 'active' : ''}
-          onClick={() => switchTab('plan')}
-        >
-          <span>Plan &amp; Fuel</span>
-        </button>
-      </nav>
 
       <SearchDialog
         open={searchOpen}

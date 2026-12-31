@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { inferClipEquipment } from '@/data/exerciseCatalog';
+import { useEffect, useRef, useState } from 'react';
+import { BODY_ZONES, EQUIPMENT_FILTERS, inferClipEquipment } from '@/data/exerciseCatalog';
 import type { FormLabCatalogItem } from '@/data/programs';
+import { Icon } from './Icon';
 
-export interface SearchDialogProps {
+interface SearchDialogProps {
   open: boolean;
   catalog: FormLabCatalogItem[];
   onClose: () => void;
@@ -12,109 +13,77 @@ export interface SearchDialogProps {
   onTrainClip: (clip: FormLabCatalogItem) => void;
 }
 
-export function SearchDialog({
-  open,
-  catalog,
-  onClose,
-  onSelectClip,
-  onTrainClip,
-}: SearchDialogProps) {
+export function SearchDialog({ open, catalog, onClose, onSelectClip, onTrainClip }: SearchDialogProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [query, setQuery] = useState('');
-  const inputRef = useRef<HTMLInputElement | null>(null);
-
+  const [zone, setZone] = useState(BODY_ZONES[0]);
+  const [muscle, setMuscle] = useState('');
+  const [gear, setGear] = useState('all');
   useEffect(() => {
-    if (!open) return;
-    const id = window.requestAnimationFrame(() => inputRef.current?.focus());
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.cancelAnimationFrame(id);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [open, onClose]);
-
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return catalog.slice(0, 14);
-    return catalog
-      .filter((c) => {
-        const hay = `${c.name} ${c.muscles.map((m) => m.name).join(' ')} ${inferClipEquipment(c)}`.toLowerCase();
-        return hay.includes(q);
-      })
-      .slice(0, 20);
-  }, [catalog, query]);
+    if (open) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [open]);
 
   if (!open) return null;
+  const q = query.trim().toLowerCase();
+  const results = catalog.filter((item) => {
+    const primary = item.muscles[0]?.name;
+    if (zone.id !== 'all' && !zone.muscles.includes(primary)) return false;
+    if (muscle && primary !== muscle) return false;
+    const equipment = inferClipEquipment(item);
+    if (gear !== 'all' && gear !== equipment) return false;
+    return !q || `${item.name} ${item.muscles.map((m) => m.name).join(' ')} ${equipment}`.toLowerCase().includes(q);
+  });
 
   return (
-    <div
-      className="search-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Search exercises"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="search-modal">
+    <dialog ref={dialog} aria-label="Exercise library" onCancel={onClose}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="library">
         <div className="search-input-row">
-          <input
-            ref={inputRef}
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search ${catalog.length || 684} exercises by name, muscle, or equipment…`}
-            aria-label="Search 684 exercises"
-          />
-          <button
-            type="button"
-            className="search-esc"
-            onClick={onClose}
-            aria-label="Close search"
-          >
-            Esc
-          </button>
+          <Icon name="search" />
+          <input type="search" aria-label="Search exercises" placeholder="Search exercises"
+            value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button aria-label="Close search" onClick={onClose}><Icon name="close" /></button>
         </div>
-
-        <div className="search-results">
-          {results.map((item) => {
-            const top = item.muscles[0];
-            return (
-              <div key={item.id} className="search-row">
-                <button
-                  type="button"
-                  className="search-row-main"
-                  onClick={() => {
-                    onSelectClip(item.id);
-                    onClose();
-                  }}
-                >
-                  <strong>{item.name}</strong>
-                  <span>
-                    {top ? `${top.name} ${Math.round(top.share * 100)}%` : ''} ·{' '}
-                    {inferClipEquipment(item)} · {item.mistakes.length} form checks
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="search-row-train"
-                  onClick={() => {
-                    onTrainClip(item);
-                    onClose();
-                  }}
-                >
-                  + Train
-                </button>
-              </div>
-            );
-          })}
-          {results.length === 0 && (
-            <div className="browser-empty">No matching exercises found.</div>
+        <div className="zones">
+          {BODY_ZONES.map((z) => (
+            <button key={z.id} className={`pill-sm${z === zone ? ' active' : ''}`}
+              aria-pressed={z === zone} onClick={() => { setZone(z); setMuscle(''); }}>
+              {z.label}
+            </button>
+          ))}
+        </div>
+        <div className="filters">
+          <select aria-label="Equipment" value={gear} onChange={(e) => setGear(e.target.value)}>
+            {EQUIPMENT_FILTERS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+          </select>
+          {zone.muscles.length > 1 && (
+            <select aria-label="Muscle" value={muscle} onChange={(e) => setMuscle(e.target.value)}>
+              <option value="">All {zone.label}</option>
+              {zone.muscles.map((m) => <option key={m}>{m}</option>)}
+            </select>
+          )}
+          <small>{results.length} moves</small>
+        </div>
+        <div className="search-results" key={`${query}:${zone.id}:${gear}:${muscle}`}>
+          {results.map((item) => (
+            <div key={item.id} className="search-row">
+              <button className="search-row-main" onClick={() => { onSelectClip(item.id); onClose(); }}>
+                {item.name}
+                <small>{item.muscles[0]?.name} · {inferClipEquipment(item)}</small>
+              </button>
+              <button className="btn-ghost-sm" onClick={() => { onTrainClip(item); onClose(); }}>
+                + Train
+              </button>
+            </div>
+          ))}
+          {!results.length && (
+            <p>No moves found. <button className="link-btn" onClick={() => {
+              setZone(BODY_ZONES[0]); setMuscle(''); setGear('all'); setQuery('');
+            }}>Clear filters</button></p>
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }

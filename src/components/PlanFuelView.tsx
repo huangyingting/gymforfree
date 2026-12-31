@@ -41,6 +41,7 @@ export function PlanFuelView({
   const [loggedMealIds, setLoggedMealIds] = useState<string[]>([]);
   const [expandedMealId, setExpandedMealId] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [nutrition, setNutrition] = useState(false);
 
   const days = useMemo(
     () => generateWeeklyPlan(state.plan, state.week),
@@ -136,17 +137,18 @@ export function PlanFuelView({
 
   return (
     <section className="planfuel-workspace" aria-label="Plan and Daily Fuel">
+      <div className="page-heading">
+        <h1>My <em>plan</em></h1>
+        <div className="plan-toggle">
+          <button aria-pressed={!nutrition} onClick={() => setNutrition(false)}>Training</button>
+          <button aria-pressed={nutrition} onClick={() => setNutrition(true)}>Nutrition</button>
+        </div>
+      </div>
       <div className="planfuel-grid">
-        {/* LEFT COLUMN: Training Plan & Weekly Schedule */}
-        <div className="pf-col">
-          <div className="pf-block">
+        <div className="pf-col" hidden={nutrition}>
             <div className="pf-block-head">
-              <div>
-                <span className="pf-eyebrow">Training Setup</span>
-                <h2>Weekly Split &amp; Schedule</h2>
-              </div>
+              <h2>{days.length} days a week</h2>
               <div className="week-picker">
-                <span>Week</span>
                 <select
                   value={state.week}
                   onChange={(e) => onSetWeek(Number(e.target.value))}
@@ -161,9 +163,10 @@ export function PlanFuelView({
               </div>
             </div>
 
-            {/* Compact single-row quick split presets (replaces 12 giant decorative cards!) */}
+          <details className="customize">
+            <summary>Customize my routine</summary>
             <div className="preset-strip" role="group" aria-label="Quick split presets">
-              {TRAINING_SPLITS.slice(0, 8).map((s) => (
+              {TRAINING_SPLITS.map((s) => (
                 <button
                   key={s.id}
                   type="button"
@@ -197,19 +200,9 @@ export function PlanFuelView({
                 </div>
               ))}
             </div>
-          </div>
+          </details>
 
-          {/* Weekly Schedule List */}
           <div className="pf-block">
-            <div className="pf-block-head">
-              <div>
-                <span className="pf-eyebrow">
-                  {days.length} Days / Week · Week {state.week}
-                </span>
-                <h3>Your Schedule</h3>
-              </div>
-            </div>
-
             <div className="schedule-list">
               {days.map((day, dayIdx) => (
                 <div key={day.name} className="schedule-day">
@@ -224,11 +217,12 @@ export function PlanFuelView({
                       className="btn-start-day"
                       onClick={() => onStartDay(dayIdx)}
                     >
-                      Start Day →
+                      Start →
                     </button>
                   </div>
 
-                  <div className="schedule-moves">
+                  <details className="schedule-moves" open={dayIdx === (state.cur?.dayIndex ?? 0)}>
+                    <summary>View exercises</summary>
                     {day.items.map((item) => (
                       <button
                         key={item.exercise.id}
@@ -237,7 +231,7 @@ export function PlanFuelView({
                         onClick={() =>
                           onInspectClip(getClipIdForExercise(item.exercise.id))
                         }
-                        title="Open in 3D Studio"
+                        title="See this move in 3D"
                       >
                         <span>{item.exercise.name}</span>
                         <em>
@@ -245,7 +239,7 @@ export function PlanFuelView({
                         </em>
                       </button>
                     ))}
-                  </div>
+                  </details>
                 </div>
               ))}
             </div>
@@ -287,13 +281,11 @@ export function PlanFuelView({
           )}
         </div>
 
-        {/* RIGHT COLUMN: Synced Daily Fuel & Practical Meal Picker */}
-        <div className="pf-col">
+        <div className="pf-col" hidden={!nutrition}>
           <div className="pf-block">
             <div className="pf-block-head">
               <div>
-                <span className="pf-eyebrow">Synced to Plan Goal</span>
-                <h2>Daily Fuel &amp; Macros</h2>
+                <h2>Daily targets</h2>
               </div>
               <div className="unit-toggle" role="group" aria-label="Body measurement unit">
                 <button
@@ -345,7 +337,8 @@ export function PlanFuelView({
               {macros.projection} · Target <strong>{macros.steps}</strong> steps/day.
             </p>
 
-            {/* Compact inline body stats */}
+            <details className="customize">
+            <summary>Adjust my targets</summary>
             <div className="macro-inputs">
               <label>
                 <span>Goal</span>
@@ -440,14 +433,13 @@ export function PlanFuelView({
                 </select>
               </label>
             </div>
+            </details>
           </div>
 
-          {/* Compact Scannable High-Protein Meal Tracker (replaces 12 giant meal cards!) */}
           <div className="pf-block">
             <div className="pf-block-head">
               <div>
-                <span className="pf-eyebrow">Quick Protein Builder</span>
-                <h3>Today&apos;s Meals</h3>
+                <h3>Today’s meals</h3>
               </div>
               <div className="meal-filter-pills">
                 {(['all', 'cut', 'recomp', 'bulk'] as const).map((g) => (

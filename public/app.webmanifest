@@ -1,13 +1,13 @@
 {
   "name": "Gym for Free",
   "short_name": "Gym for Free",
-  "description": "79 exercises on a 3D anatomy figure, a 12-week plan built around your week, and a training log. Free, no account.",
+  "description": "Explore 3D exercises, follow a weekly plan and track your workouts and meals.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#07080d",
-  "theme_color": "#07080d",
+  "background_color": "#faf8f3",
+  "theme_color": "#faf8f3",
   "icons": [
     {
       "src": "icon-192.png",

@@ -63,6 +63,31 @@ const qParent = new THREE.Quaternion();
 const qTarget = new THREE.Quaternion();
 const vTmp = new THREE.Vector3();
 const vWorldPos = new THREE.Vector3();
+const elbow = new THREE.Vector3();
+const wrist = new THREE.Vector3();
+const direction = new THREE.Vector3();
+const correction = new THREE.Quaternion();
+const armSides = [['Right', 'L'], ['Left', 'R']] as const;
+
+// Natural has a single rigid bone per hand. Keep the forearms and replace
+// only the distal faces with the moving grip or open palm from the clip.
+function withoutHands(mesh: THREE.SkinnedMesh) {
+  const { index, attributes: { skinIndex, skinWeight } } = mesh.geometry;
+  if (!index) return null;
+  const isHand = mesh.skeleton.bones.map((bone) => /^(Left|Right)Hand$/.test(bone.name));
+  const weights = new Float32Array(skinIndex.count);
+  for (let i = 0; i < weights.length; i++) {
+    for (let j = 0; j < 4; j++) {
+      if (isHand[skinIndex.getComponent(i, j)]) weights[i] += skinWeight.getComponent(i, j);
+    }
+  }
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+    if (weights[a] + weights[b] + weights[c] < 1.7) kept.push(a, b, c);
+  }
+  return { mesh, index, cropped: new THREE.Uint32BufferAttribute(kept, 1) };
+}
 
 /**
  * Skinned GLB avatar (`athlete.glb` or `w.glb`) driven directly by TalktoFit
@@ -76,9 +101,14 @@ export class RetargetedGlbAvatar {
   private readonly bones: Record<string, THREE.Bone> = {};
   private readonly restWorldQuat: Record<string, THREE.Quaternion> = {};
   private readonly restLocalQuat: Record<string, THREE.Quaternion> = {};
+  private readonly restLocalPos: Record<string, THREE.Vector3> = {};
   private readonly restWorldPos: Record<string, THREE.Vector3> = {};
   private readonly alignQuat: Record<string, THREE.Quaternion> = {};
   private readonly hipsRestWorldPos = new THREE.Vector3();
+  private body: ReturnType<typeof withoutHands> = null;
+  private handSkin: DeformedSkin | null = null;
+  private gloves: THREE.Mesh | null = null;
+  private readonly cuffs: THREE.Mesh[] = [];
   private readonly uniforms = {
     uSel: { value: 0 },
     uSec: { value: [0, 0, 0, 0] },
@@ -126,6 +156,7 @@ export class RetargetedGlbAvatar {
         new THREE.Quaternion()
       );
       this.restLocalQuat[name] = bone.quaternion.clone();
+      this.restLocalPos[name] = bone.position.clone();
       this.restWorldPos[name] = bone.getWorldPosition(new THREE.Vector3());
       this.alignQuat[name] = new THREE.Quaternion();
     }
@@ -170,6 +201,7 @@ export class RetargetedGlbAvatar {
       if (!isAnatomy && !isHighlightPart(sm.name)) return;
 
       const geo = sm.geometry;
+      if (!isAnatomy) this.body = withoutHands(sm);
       const count = geo.attributes.position.count;
       const restPos = new Float32Array(count * 3);
       const restNrm = new Float32Array(count * 3);
@@ -253,6 +285,27 @@ if (mHi > 0.0) {
       });
       sm.material = Array.isArray(sm.material) ? nextMats : nextMats[0];
     });
+    if (this.body) {
+      const fabric = new THREE.MeshStandardMaterial({ color: 0x29232a, roughness: 0.86 });
+      this.gloves = new THREE.Mesh(new THREE.BufferGeometry(), fabric);
+      this.gloves.frustumCulled = false;
+      this.root.add(this.gloves);
+      for (const [arm] of armSides) {
+        // The right wrist already carries a wider sweatband on the source mesh.
+        const radius = arm === 'Right' ? 0.043 : 0.036;
+        const profile = [
+          new THREE.Vector2(0, -0.014),
+          new THREE.Vector2(radius, -0.014),
+          new THREE.Vector2(radius, 0.009),
+          new THREE.Vector2(0.029, 0.021),
+          new THREE.Vector2(0.024, 0.032),
+          new THREE.Vector2(0, 0.034),
+        ];
+        const cuff = new THREE.Mesh(new THREE.LatheGeometry(profile, 32), fabric);
+        this.cuffs.push(cuff);
+        this.root.add(cuff);
+      }
+    }
   }
 
   static async load(kind: GlbAvatarKind): Promise<RetargetedGlbAvatar> {
@@ -356,7 +409,62 @@ if (mHi > 0.0) {
       }
     }
 
+    this.updateHands(skin);
     this.root.updateMatrixWorld(true);
+  }
+
+  private updateHands(skin: DeformedSkin) {
+    if (!this.body || !this.gloves) return;
+    if (skin !== this.handSkin) {
+      this.handSkin = skin;
+      const faces = skin.handTriangles();
+      const enabled = faces.length > 0 && armSides.every(([, side]) =>
+        skin.armTargets(side, elbow, wrist)
+      );
+      this.body.mesh.geometry.setIndex(enabled ? this.body.cropped : this.body.index);
+      this.gloves.visible = enabled;
+      for (const cuff of this.cuffs) cuff.visible = enabled;
+      this.gloves.geometry.dispose();
+      this.gloves.geometry = new THREE.BufferGeometry();
+      this.gloves.geometry.setIndex(faces);
+      this.gloves.geometry.setAttribute('position', new THREE.BufferAttribute(skin.points, 3).setUsage(THREE.DynamicDrawUsage));
+      this.gloves.geometry.setAttribute('normal', new THREE.BufferAttribute(skin.normals, 3).setUsage(THREE.DynamicDrawUsage));
+      for (const [arm] of armSides) {
+        for (const name of [`${arm}ForeArm`, `${arm}Hand`]) {
+          const bone = this.bones[name];
+          bone.position.copy(this.restLocalPos[name]);
+        }
+      }
+    }
+    if (!this.gloves.visible) return;
+    this.gloves.geometry.attributes.position.needsUpdate = true;
+    this.gloves.geometry.attributes.normal.needsUpdate = true;
+    for (const [i, [arm, side]] of armSides.entries()) {
+      skin.armTargets(side, elbow, wrist);
+      this.aimSegment(`${arm}Arm`, `${arm}ForeArm`, elbow);
+      this.aimSegment(`${arm}ForeArm`, `${arm}Hand`, wrist);
+      this.bones[`${arm}Hand`].quaternion.copy(this.restLocalQuat[`${arm}Hand`]);
+      const cuff = this.cuffs[i];
+      cuff.position.copy(wrist);
+      cuff.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, direction);
+    }
+  }
+
+  // Preserve the clip's twist while correcting the different limb lengths.
+  private aimSegment(name: string, childName: string, target: THREE.Vector3) {
+    const bone = this.bones[name];
+    const child = this.bones[childName];
+    bone.getWorldPosition(vWorldPos);
+    direction.subVectors(target, vWorldPos).normalize();
+    bone.getWorldQuaternion(qTarget);
+    vTmp.subVectors(this.restWorldPos[childName], this.restWorldPos[name])
+      .applyQuaternion(qTmp.copy(this.restWorldQuat[name]).invert())
+      .applyQuaternion(qTarget).normalize();
+    correction.setFromUnitVectors(vTmp, direction);
+    bone.parent!.getWorldQuaternion(qParent);
+    bone.quaternion.copy(qParent).invert().multiply(correction).multiply(qTarget);
+    child.position.copy(bone.worldToLocal(vTmp.copy(target)));
+    child.updateMatrixWorld(true);
   }
 
   private setWorldBoneRotation(boneName: string, deltaWorldRot: THREE.Quaternion) {

@@ -373,6 +373,34 @@ export class DeformedSkin {
     return this.jointIndex.has(name);
   }
 
+  /** Welded hand faces, including the extra carpal joint on bent-palm rigs. */
+  handTriangles() {
+    const hands = this.joints.map(({ name }) => /^(grip|carp)[LR]$/.test(name));
+    const weight = new Float32Array(this.spans.length);
+    for (let i = 0, c = 0; i < this.spans.length; i++) {
+      for (let j = 0; j < this.spans[i]; j++, c++) {
+        if (hands[this.bones[c]]) weight[i] += this.bind[4 * c + 3];
+      }
+    }
+    const faces: number[] = [];
+    for (let i = 0; i < this.triangles.length; i += 3) {
+      const a = this.triangles[i], b = this.triangles[i + 1], c = this.triangles[i + 2];
+      if (weight[a] + weight[b] + weight[c] > 0.9) faces.push(a, b, c);
+    }
+    return faces;
+  }
+
+  armTargets(side: 'L' | 'R', elbow: Vector3, wrist: Vector3) {
+    const fore = this.joints[this.jointIndex.get(`fore0${side}`) ?? -1];
+    const grip = this.joints[this.jointIndex.get(`grip${side}`) ?? -1];
+    if (!fore?.pivot || !grip) return false;
+    this.transformRestPoint(fore.name, fore.pivot, elbow);
+    // The grip origin is at the handle, not at the wrist.
+    va.set(0, -0.09, this.clip.header.rig.includes('-palm-') ? 0 : -0.015);
+    va.applyQuaternion(grip.rest).add(grip.origin);
+    return this.transformRestPoint(`fore2${side}`, va, wrist);
+  }
+
   /** Delta world rotation of `name` relative to the standing rest A-pose. */
   getJointDeltaRotation(name: string, out: Quaternion): boolean {
     const idx = this.jointIndex.get(name);

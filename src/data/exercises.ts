@@ -51,7 +51,7 @@ const EXERCISE_ROWS: ExerciseRow[] = [
   ['dbb', 'Dumbbell bench press', 1, [5, 2], 'd', 'dbpress', 'r', 'Lower to chest level, press up and slightly together.', 'Dropping your elbows far below the bench.'],
   ['floorp', 'Dumbbell floor press', 1, [5], 'd', 'floorpress', 'r', 'No bench needed. Touch your upper arms to the floor, press.', 'Bouncing your elbows off the floor.'],
   ['fly', 'Dumbbell fly', 1, [2], 'd', 'fly', 'r', 'Soft elbows, open wide, hug a big tree.', 'Going heavy. This one is light.'],
-  ['bench', 'Barbell bench press', 1, [5, 2], 'g', 'bench', 'r', 'Shoulder blades back and down, bar to mid chest, press.', 'Lifting alone with clips on and no spotter or safeties.'],
+  ['bench', 'Barbell bench press', 1, [5, 2], 'g', 'bench', 'r', 'Draw your shoulder blades back and down. Lower the bar to mid-chest, then press it back up.', 'Lifting without a spotter or safety arms.'],
   ['inv', 'Table row', 16, [9, 4], 'b', 'invrow', 'r', 'Lie under a sturdy bar or table and pull your chest to it.', 'A table that tips. Test it first.'],
   ['row', 'Dumbbell row', 9, [16, 4], 'd', 'row', 'r', 'Hinge forward, pull your elbows to your hips.', 'Shrugging the weight up with your neck.'],
   ['brow', 'Barbell row', 16, [9, 4, 10], 'g', 'barrow', 'r', 'Flat back, pull the bar to your belly button.', 'Standing up a bit more on every rep.'],
