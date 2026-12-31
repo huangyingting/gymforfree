@@ -1,165 +1,120 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { EXERCISES } from '@/data/exercises';
-import { EQUIPMENT_LABELS, MUSCLE_IDS, MUSCLES } from '@/data/muscles';
-import { TRAINING_SPLITS, type FormLabCatalogItem } from '@/data/programs';
-import { READING_RESOURCES } from '@/data/resources';
-import type { MuscleId } from '@/types/gym';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { inferClipEquipment } from '@/data/exerciseCatalog';
+import type { FormLabCatalogItem } from '@/data/programs';
 
-export type SearchAction =
-  | { kind: 'muscle'; id: MuscleId }
-  | { kind: 'exercise'; id: string }
-  | { kind: 'formlab'; id: string }
-  | { kind: 'split'; id: string }
-  | { kind: 'resource'; index: number };
-
-interface SearchEntry {
-  title: string;
-  subtitle: string;
-  searchText: string;
-  action: SearchAction;
-}
-
-interface SearchDialogProps {
+export interface SearchDialogProps {
   open: boolean;
-  formLabCatalog: FormLabCatalogItem[];
+  catalog: FormLabCatalogItem[];
   onClose: () => void;
-  onSelect: (action: SearchAction) => void;
+  onSelectClip: (clipId: string) => void;
+  onTrainClip: (clip: FormLabCatalogItem) => void;
 }
-
-const STATIC_ENTRIES: SearchEntry[] = [
-  ...MUSCLE_IDS.map((id) => ({
-    title: MUSCLES[id].name,
-    subtitle: 'Muscle · 3D Studio',
-    searchText: `${MUSCLES[id].name} ${MUSCLES[id].description}`.toLowerCase(),
-    action: { kind: 'muscle', id } as SearchAction,
-  })),
-  ...EXERCISES.map((ex) => ({
-    title: ex.name,
-    subtitle: `${MUSCLES[ex.primaryMuscle].name} · ${EQUIPMENT_LABELS[ex.equipment]}`,
-    searchText: `${ex.name} ${MUSCLES[ex.primaryMuscle].name} ${EQUIPMENT_LABELS[ex.equipment]} ${ex.cue}`.toLowerCase(),
-    action: { kind: 'exercise', id: ex.id } as SearchAction,
-  })),
-  ...TRAINING_SPLITS.map((sp) => ({
-    title: sp.title,
-    subtitle: `Curated Split · ${sp.days} · ${sp.place}`,
-    searchText: `${sp.title} ${sp.days} ${sp.place} ${sp.goal} ${sp.desc}`.toLowerCase(),
-    action: { kind: 'split', id: sp.id } as SearchAction,
-  })),
-  ...READING_RESOURCES.map((res, index) => ({
-    title: res.title,
-    subtitle: `${res.publisher} · ${res.category}`,
-    searchText: `${res.title} ${res.publisher} ${res.category} ${res.description}`.toLowerCase(),
-    action: { kind: 'resource', index } as SearchAction,
-  })),
-];
 
 export function SearchDialog({
   open,
-  formLabCatalog,
+  catalog,
   onClose,
-  onSelect,
+  onSelectClip,
+  onTrainClip,
 }: SearchDialogProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
-  const [activeIndex, setActiveIndex] = useState(0);
-
-  const allEntries = useMemo<SearchEntry[]>(() => {
-    const labEntries: SearchEntry[] = formLabCatalog.map((item) => ({
-      title: item.name,
-      subtitle: `3D MoCap · ${item.muscles[0]?.name ?? 'Movement'} · ${item.mistakes.length} mistake${item.mistakes.length === 1 ? '' : 's'}`,
-      searchText: `${item.name} ${item.muscles.map((m) => m.name).join(' ')} form lab mocap mistake`.toLowerCase(),
-      action: { kind: 'formlab', id: item.id },
-    }));
-    return [...STATIC_ENTRIES, ...labEntries];
-  }, [formLabCatalog]);
-
-  const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (q ? allEntries.filter((e) => e.searchText.includes(q)) : allEntries).slice(
-      0,
-      16
-    );
-  }, [query, allEntries]);
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    const dlg = dialogRef.current;
-    if (!dlg) return;
-    if (open) {
-      if (!dlg.open) dlg.showModal();
-      const raf = requestAnimationFrame(() => {
-        setQuery('');
-        setActiveIndex(0);
-        inputRef.current?.focus();
-      });
-      return () => cancelAnimationFrame(raf);
-    } else if (dlg.open) {
-      dlg.close();
-    }
-  }, [open]);
+    if (!open) return;
+    const id = window.requestAnimationFrame(() => inputRef.current?.focus());
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.cancelAnimationFrame(id);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, onClose]);
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (matches.length === 0) return;
-      setActiveIndex(
-        (prev) =>
-          (prev + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) %
-          matches.length
-      );
-    } else if (e.key === 'Enter' && matches[activeIndex]) {
-      e.preventDefault();
-      const chosen = matches[activeIndex];
-      onClose();
-      onSelect(chosen.action);
-    }
-  };
+  const results = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return catalog.slice(0, 14);
+    return catalog
+      .filter((c) => {
+        const hay = `${c.name} ${c.muscles.map((m) => m.name).join(' ')} ${inferClipEquipment(c)}`.toLowerCase();
+        return hay.includes(q);
+      })
+      .slice(0, 20);
+  }, [catalog, query]);
+
+  if (!open) return null;
 
   return (
-    <dialog
-      ref={dialogRef}
-      id="cmd"
-      aria-label="Search"
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
+    <div
+      className="search-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Search exercises"
       onClick={(e) => {
-        if (e.target === dialogRef.current) onClose();
+        if (e.target === e.currentTarget) onClose();
       }}
     >
-      <input
-        ref={inputRef}
-        id="ci"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setActiveIndex(0);
-        }}
-        onKeyDown={handleKeyDown}
-        placeholder="Search 684 3D clips, muscles, splits, guides"
-        autoComplete="off"
-        spellCheck={false}
-      />
-      <div id="cr">
-        {matches.map((entry, idx) => (
+      <div className="search-modal">
+        <div className="search-input-row">
+          <input
+            ref={inputRef}
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Search ${catalog.length || 684} exercises by name, muscle, or equipment…`}
+            aria-label="Search 684 exercises"
+          />
           <button
-            key={`${entry.action.kind}-${entry.title}-${idx}`}
             type="button"
-            className={idx === activeIndex ? 'on' : undefined}
-            onMouseEnter={() => setActiveIndex(idx)}
-            onClick={() => {
-              onClose();
-              onSelect(entry.action);
-            }}
+            className="search-esc"
+            onClick={onClose}
+            aria-label="Close search"
           >
-            <b>{entry.title}</b>
-            <span>{entry.subtitle}</span>
+            Esc
           </button>
-        ))}
+        </div>
+
+        <div className="search-results">
+          {results.map((item) => {
+            const top = item.muscles[0];
+            return (
+              <div key={item.id} className="search-row">
+                <button
+                  type="button"
+                  className="search-row-main"
+                  onClick={() => {
+                    onSelectClip(item.id);
+                    onClose();
+                  }}
+                >
+                  <strong>{item.name}</strong>
+                  <span>
+                    {top ? `${top.name} ${Math.round(top.share * 100)}%` : ''} ·{' '}
+                    {inferClipEquipment(item)} · {item.mistakes.length} form checks
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="search-row-train"
+                  onClick={() => {
+                    onTrainClip(item);
+                    onClose();
+                  }}
+                >
+                  + Train
+                </button>
+              </div>
+            );
+          })}
+          {results.length === 0 && (
+            <div className="browser-empty">No matching exercises found.</div>
+          )}
+        </div>
       </div>
-    </dialog>
+    </div>
   );
 }

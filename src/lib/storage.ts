@@ -4,11 +4,13 @@ import type {
   EquipmentKey,
   FocusKey,
   GoalKey,
+  GymState,
   LevelKey,
   MinutesKey,
   PlanConfig,
   WeightUnit,
   WorkoutLogEntry,
+  WorkoutSession,
 } from '@/types/gym';
 
 const STORAGE_PREFIX = 'gff-';
@@ -21,6 +23,50 @@ export const DEFAULT_PLAN_CONFIG: PlanConfig = {
   min: '45',
   foc: '0',
 };
+
+export const DEFAULT_GYM_STATE: GymState = {
+  plan: DEFAULT_PLAN_CONFIG,
+  week: 1,
+  unit: 'kg',
+  log: [],
+  cur: null,
+};
+
+export function loadGymState(): GymState {
+  const plan = {
+    ...DEFAULT_PLAN_CONFIG,
+    ...readStorage<Partial<PlanConfig>>('plan', {}),
+  };
+  const rawWeek = Number(readStorage<number>('week', 1));
+  const week = Number.isFinite(rawWeek)
+    ? Math.min(12, Math.max(1, Math.round(rawWeek)))
+    : 1;
+  const rawUnit = readString('unit', 'kg');
+  const unit: WeightUnit = rawUnit === 'lb' ? 'lb' : 'kg';
+  const rawLog = readStorage<unknown>('log', []);
+  const log: WorkoutLogEntry[] = Array.isArray(rawLog)
+    ? rawLog.filter(
+        (e): e is WorkoutLogEntry =>
+          Boolean(e && typeof e === 'object' && Array.isArray((e as WorkoutLogEntry).exercises))
+      )
+    : [];
+  const rawCur = readStorage<WorkoutSession | null>('cur', null);
+  const cur =
+    rawCur &&
+    typeof rawCur === 'object' &&
+    Array.isArray(rawCur.exercises)
+      ? rawCur
+      : null;
+  return { plan, week, unit, log, cur };
+}
+
+export function saveGymState(state: GymState): void {
+  writeStorage('plan', state.plan);
+  writeStorage('week', state.week);
+  writeString('unit', state.unit);
+  writeStorage('log', state.log);
+  writeStorage('cur', state.cur);
+}
 
 const VALID_PLAN_VALUES: Record<
   'goal' | 'lvl' | 'days' | 'gear' | 'min' | 'foc',

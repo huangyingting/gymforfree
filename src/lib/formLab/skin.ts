@@ -141,6 +141,7 @@ function createJoint(name: string, rig: string, hasTorso: boolean): RigJoint {
 /** Dual-quaternion + linear-blend skin evaluator for Form Lab motion clips. */
 export class DeformedSkin {
   readonly frames: number;
+  readonly female: boolean;
   readonly points: Float32Array;
   readonly normals: Float32Array;
   readonly weld: Uint16Array;
@@ -156,6 +157,7 @@ export class DeformedSkin {
   private readonly paths = new Map<string, MotionPath>();
   private readonly ramps = new Map<string, Float32Array>();
   private readonly joints: RigJoint[];
+  private readonly jointIndex = new Map<string, number>();
   private readonly now: Float64Array;
   private readonly spans: Uint8Array;
   private readonly bones: Uint8Array;
@@ -170,11 +172,13 @@ export class DeformedSkin {
     rig: BinaryAsset<RigHeader>
   ) {
     const h = clip.header;
+    this.female = h.rig.endsWith('-female');
     const names = rig.header.joints;
     const n = names.length;
-    this.joints = names.map((name) =>
-      createJoint(name, h.rig, names.includes('spine'))
-    );
+    this.joints = names.map((name, i) => {
+      this.jointIndex.set(name, i);
+      return createJoint(name, h.rig, names.includes('spine'));
+    });
     this.propJoints = (h.propJoints ?? []).map((name) => {
       const index = names.indexOf(name);
       if (index < 0) throw new Error(`Unknown prop joint "${name}"`);
@@ -363,6 +367,27 @@ export class DeformedSkin {
     const k = 12 * joint;
     position.set(this.now[k + 3], this.now[k + 7], this.now[k + 11]);
     extractRotation(this.now, k, turn);
+  }
+
+  hasJoint(name: string): boolean {
+    return this.jointIndex.has(name);
+  }
+
+  /** Delta world rotation of `name` relative to the standing rest A-pose. */
+  getJointDeltaRotation(name: string, out: Quaternion): boolean {
+    const idx = this.jointIndex.get(name);
+    if (idx === undefined) return false;
+    extractRotation(this.now, 12 * idx, out);
+    out.multiply(qb.copy(this.joints[idx].rest).conjugate()).normalize();
+    return true;
+  }
+
+  /** Transform a point in TalktoFit rest standing space by joint `name`'s current affine matrix. */
+  transformRestPoint(name: string, restPoint: Vector3, out: Vector3): boolean {
+    const idx = this.jointIndex.get(name);
+    if (idx === undefined) return false;
+    applyAffine(this.now, 12 * idx, restPoint, out);
+    return true;
   }
 
   private depthAt(mode: string, frame: number, weights: FormWeights) {

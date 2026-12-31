@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   FormLabLibrary,
   type BinaryAsset,
@@ -8,9 +9,11 @@ import {
   type FramingSpec,
 } from './asset';
 import { computeMistakeSpot, computeMusclePaint } from './paint';
+import { RetargetedGlbAvatar, type GlbAvatarKind } from './retargetGlb';
 import { DeformedSkin, type FormWeights } from './skin';
 
 export type { FormLabSex } from './asset';
+export type PlayerModelId = 'athlete' | 'anatomy' | 'lab-f' | 'lab-m';
 
 export interface FormMistake {
   id: string;
@@ -42,8 +45,11 @@ interface CameraView {
 }
 
 interface LoadedClip {
+  id: string;
+  sex: FormLabSex;
   skin: DeformedSkin;
   group: THREE.Group;
+  figure: THREE.Mesh;
   body: THREE.BufferGeometry;
   props: [joint: number | null, object: THREE.Object3D][];
   parts: THREE.Mesh[];
@@ -171,6 +177,15 @@ export class FormLabPlayer {
   };
   private readonly accent = new THREE.Color();
   private readonly skins = new Map<FormLabSex, Promise<THREE.Texture>>();
+  private readonly glbAvatars = new Map<
+    GlbAvatarKind,
+    Promise<RetargetedGlbAvatar>
+  >();
+  private readonly envTarget: THREE.WebGLRenderTarget;
+  private activeModel: PlayerModelId = 'athlete';
+  private activeGlb: RetargetedGlbAvatar | null = null;
+  private glbHighlightPrimary = 0;
+  private glbHighlightSecondary: number[] = [];
   private loaded: LoadedClip | null = null;
   private request: AbortController | null = null;
   private raf = 0;
@@ -205,6 +220,13 @@ export class FormLabPlayer {
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    pmrem.dispose();
+    this.scene.environment = this.envTarget.texture;
+    this.scene.environmentIntensity = 0.52;
     this.setColors(options.accent ?? 0xff4b6e, options.background ?? null);
 
     // Obsidian studio lighting rig matching the hero aesthetic
@@ -256,21 +278,61 @@ export class FormLabPlayer {
     return this.loaded?.skin.clip.header.fps ?? 30;
   }
 
-  async load(id: string, sex: FormLabSex, shares: number[] = []) {
+  async load(
+    id: string,
+    modelOrSex: PlayerModelId | FormLabSex,
+    shares: number[] = [],
+    highlight?: { primary: number; secondary: number[] }
+  ) {
     if (this.disposed) return false;
+    const model: PlayerModelId =
+      modelOrSex === 'male'
+        ? 'lab-m'
+        : modelOrSex === 'female'
+          ? 'lab-f'
+          : modelOrSex;
+    const sex: FormLabSex = model === 'lab-m' ? 'male' : 'female';
+    this.activeModel = model;
+    if (highlight) {
+      this.glbHighlightPrimary = highlight.primary;
+      this.glbHighlightSecondary = highlight.secondary;
+    }
+
+    // Fast path: same clip ID & same underlying sex clip -> just hot-swap avatar!
+    if (this.loaded && this.loaded.id === id && this.loaded.sex === sex) {
+      this.opacity = shares.map((o) => 0.8 * o);
+      await this.attachActiveAvatar();
+      this.drawPose();
+      this.repaint();
+      this.wake();
+      return true;
+    }
+
+    const prevSameClip = this.loaded?.id === id;
+    const prevClock = prevSameClip ? this.clock : 0;
+    const prevMistake = prevSameClip ? this.activeMistake : null;
+    const prevWrong = prevSameClip ? this.showingWrong : false;
+    const prevSelectedMuscle = prevSameClip ? this.selectedMuscle : 0;
+
     this.request?.abort();
     const request = (this.request = new AbortController());
     const clip = await this.library.clip(id, sex, request.signal);
     const { rig, prop, stationary, pieces = [], rigid = [] } = clip.header;
-    const [bones, moving, fixed, texture, ...machines] = await Promise.all([
-      this.library.rig(rig),
-      prop ? this.library.equipment(prop) : null,
-      stationary ? this.library.equipment(stationary) : null,
-      this.loadSkinTexture(sex),
-      ...[...pieces.map(([name]) => name), ...rigid].map((name) =>
-        this.library.equipment(name)
-      ),
-    ]);
+    const glbPromise =
+      model === 'athlete' || model === 'anatomy'
+        ? this.loadGlbAvatar(model)
+        : Promise.resolve(null);
+    const [bones, moving, fixed, texture, glbAvatar, ...machines] =
+      await Promise.all([
+        this.library.rig(rig),
+        prop ? this.library.equipment(prop) : null,
+        stationary ? this.library.equipment(stationary) : null,
+        this.loadSkinTexture(sex),
+        glbPromise,
+        ...[...pieces.map(([name]) => name), ...rigid].map((name) =>
+          this.library.equipment(name)
+        ),
+      ]);
     if (request.signal.aborted || this.disposed) return false;
 
     const skin = new DeformedSkin(clip, bones);
@@ -296,7 +358,13 @@ export class FormLabPlayer {
     body.setIndex(new THREE.BufferAttribute(skin.indices, 1));
     const figure = new THREE.Mesh(body, this.createSkinMaterial(texture));
     figure.frustumCulled = false;
+    figure.visible = !glbAvatar;
     group.add(figure);
+
+    this.activeGlb = glbAvatar;
+    if (glbAvatar) {
+      group.add(glbAvatar.root);
+    }
 
     if (fixed) group.add(buildEquipmentMesh(fixed));
     const props: LoadedClip['props'] = [];
@@ -329,25 +397,72 @@ export class FormLabPlayer {
     }
 
     this.scene.add(group);
-    this.loaded = { skin, group, body, props, parts, rigid: turning };
+    this.loaded = { id, sex, skin, group, figure, body, props, parts, rigid: turning };
 
-    this.clock = 0;
+    this.clock = prevSameClip ? prevClock % Math.max(1, skin.frames) : 0;
     this.last = 0;
-    this.weights = { good: 1 };
+    this.activeMistake = prevMistake;
+    this.showingWrong = prevWrong;
+    this.weights =
+      prevMistake && prevWrong ? { [prevMistake.id]: 1 } : { good: 1 };
     this.blendAnim = null;
     this.camAnim = null;
-    this.activeMistake = null;
-    this.showingWrong = false;
-    this.selectedMuscle = 0;
+    this.selectedMuscle = prevSelectedMuscle;
     this.opacity = shares.map((o) => 0.8 * o);
     this.homeView = this.computeView(clip.header.camera);
     this.controls.autoRotate = !prefersReducedMotion();
-    this.applyCameraView(this.homeView);
+    if (!prevSameClip) {
+      this.applyCameraView(this.homeView);
+    }
     this.drawPose();
     this.repaint();
     this.resize();
     this.wake();
     return true;
+  }
+
+  async setModel(model: PlayerModelId) {
+    if (this.disposed) return;
+    this.activeModel = model;
+    if (!this.loaded) return;
+    const neededSex: FormLabSex = model === 'lab-m' ? 'male' : 'female';
+    if (this.loaded.sex !== neededSex) {
+      await this.load(
+        this.loaded.id,
+        model,
+        this.opacity.map((o) => o / 0.8),
+        {
+          primary: this.glbHighlightPrimary,
+          secondary: this.glbHighlightSecondary,
+        }
+      );
+      return;
+    }
+    await this.attachActiveAvatar();
+    this.drawPose();
+    this.repaint();
+    this.wake();
+  }
+
+  setGlbHighlight(primary: number, secondary: number[]) {
+    this.glbHighlightPrimary = primary;
+    this.glbHighlightSecondary = secondary;
+    this.repaint();
+    this.wake();
+  }
+
+  seek(frame: number) {
+    if (!this.loaded || !this.frames) return;
+    this.clock = ((frame % this.frames) + this.frames) % this.frames;
+    this.drawPose();
+    this.wake();
+  }
+
+  resetCamera() {
+    if (this.homeView) {
+      this.animateCamera(this.homeView);
+      this.wake();
+    }
   }
 
   play() {
@@ -415,12 +530,48 @@ export class FormLabPlayer {
     for (const texPromise of this.skins.values()) {
       void texPromise.then((t) => t.dispose()).catch(() => {});
     }
+    for (const glbPromise of this.glbAvatars.values()) {
+      void glbPromise.then((a) => a.dispose()).catch(() => {});
+    }
+    this.envTarget.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
   }
 
+  private loadGlbAvatar(kind: GlbAvatarKind) {
+    let cached = this.glbAvatars.get(kind);
+    if (!cached) {
+      cached = RetargetedGlbAvatar.load(kind);
+      cached.catch(() => this.glbAvatars.delete(kind));
+      this.glbAvatars.set(kind, cached);
+    }
+    return cached;
+  }
+
+  private async attachActiveAvatar() {
+    if (!this.loaded) return;
+    if (this.activeGlb) {
+      this.loaded.group.remove(this.activeGlb.root);
+      this.activeGlb = null;
+    }
+    if (this.activeModel === 'athlete' || this.activeModel === 'anatomy') {
+      const kind = this.activeModel;
+      const avatar = await this.loadGlbAvatar(kind);
+      if (this.disposed || !this.loaded || this.activeModel !== kind) return;
+      this.activeGlb = avatar;
+      this.loaded.group.add(avatar.root);
+      this.loaded.figure.visible = false;
+    } else {
+      this.loaded.figure.visible = true;
+    }
+  }
+
   private clearLoaded() {
     if (!this.loaded) return;
+    if (this.activeGlb) {
+      this.loaded.group.remove(this.activeGlb.root);
+      this.activeGlb = null;
+    }
     this.scene.remove(this.loaded.group);
     this.loaded.group.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh)) return;
@@ -514,23 +665,41 @@ export class FormLabPlayer {
     const attr = body.getAttribute('paint') as THREE.BufferAttribute;
     skin.weld.forEach((id, i) => attr.setX(i, weights[id]));
     attr.needsUpdate = true;
+
+    if (this.activeGlb) {
+      const tint = this.activeMistake
+        ? this.showingWrong
+          ? MISTAKE_TINT
+          : GOOD_TINT
+        : this.accent.getHex();
+      this.activeGlb.setHighlight(
+        this.glbHighlightPrimary,
+        this.glbHighlightSecondary,
+        tint,
+        this.activeMistake ? 0.72 : 0.68
+      );
+    }
   }
 
   private drawPose() {
     if (!this.loaded) return;
     const { skin, body, props, parts, rigid } = this.loaded;
     skin.pose(this.frame, this.weights);
-    const posArr = body.getAttribute('position').array as Float32Array;
-    const nrmArr = body.getAttribute('normal').array as Float32Array;
-    for (let i = 0; i < skin.weld.length; i++) {
-      const k = 3 * skin.weld[i];
-      for (let c = 0; c < 3; c++) {
-        posArr[3 * i + c] = skin.points[k + c];
-        nrmArr[3 * i + c] = skin.normals[k + c];
+    if (this.activeGlb) {
+      this.activeGlb.applySkin(skin);
+    } else {
+      const posArr = body.getAttribute('position').array as Float32Array;
+      const nrmArr = body.getAttribute('normal').array as Float32Array;
+      for (let i = 0; i < skin.weld.length; i++) {
+        const k = 3 * skin.weld[i];
+        for (let c = 0; c < 3; c++) {
+          posArr[3 * i + c] = skin.points[k + c];
+          nrmArr[3 * i + c] = skin.normals[k + c];
+        }
       }
+      body.getAttribute('position').needsUpdate = true;
+      body.getAttribute('normal').needsUpdate = true;
     }
-    body.getAttribute('position').needsUpdate = true;
-    body.getAttribute('normal').needsUpdate = true;
     for (const [joint, obj] of props) {
       if (joint === null) obj.position.copy(skin.bar);
       else skin.hold(joint, obj.position, obj.quaternion);
@@ -605,7 +774,8 @@ export class FormLabPlayer {
   }
 
   private computeView({ center, from, height, width }: FramingSpec): CameraView {
-    const tall = Math.max(height, width / Math.max(0.5, this.camera.aspect));
+    const tall =
+      Math.max(height, width / Math.max(0.5, this.camera.aspect)) * 1.14;
     return {
       target: new THREE.Vector3(...center),
       from: new THREE.Vector3(...from).normalize(),

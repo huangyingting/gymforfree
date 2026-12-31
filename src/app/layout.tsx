@@ -42,9 +42,9 @@ const SITE_URL =
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: 'Gym for Free · 3D Studio, 684-Clip Form Lab, Splits & Macros',
+  title: 'GymForFree · 3D Form Studio, Live Workout & Daily Fuel',
   description:
-    'Dual 3D studio figures, a 684-clip Form Lab with mistake breakdowns, 12 curated splits, a 12-week adaptive builder, live macros, and a workout log. Free, with no account.',
+    'Interactive 3D fitness web app: 4 switchable 3D models sharing all 684 motion-capture exercises with mistake comparisons, live workout logging, and synced daily macros.',
   manifest: assetUrl('app.webmanifest'),
   icons: {
     icon: [

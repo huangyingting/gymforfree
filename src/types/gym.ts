@@ -187,6 +187,14 @@ export interface WorkoutLogEntry {
   volume: number;
 }
 
+export interface GymState {
+  plan: PlanConfig;
+  week: number;
+  unit: WeightUnit;
+  log: WorkoutLogEntry[];
+  cur: WorkoutSession | null;
+}
+
 export interface NextWeightSuggestion {
   label: string;
   value: string;
