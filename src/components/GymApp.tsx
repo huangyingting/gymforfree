@@ -164,16 +164,27 @@ export function GymApp() {
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
-      const storedCfg = readJson<PlanConfig>('plan', DEFAULT_PLAN_CONFIG);
+      const rawCfg = readJson<Partial<PlanConfig>>('plan', DEFAULT_PLAN_CONFIG);
+      const storedCfg: PlanConfig = {
+        ...DEFAULT_PLAN_CONFIG,
+        ...(rawCfg && typeof rawCfg === 'object' ? rawCfg : {}),
+      };
       const storedWeek = Math.max(
         1,
         Math.min(12, Number(readString('wk', '1')) || 1)
       );
       const storedUnit: WeightUnit = readString('u', 'kg') === 'lb' ? 'lb' : 'kg';
-      const storedLog = readJson<WorkoutLogEntry[]>('log', []);
-      const storedDone = readJson<Record<string, boolean>>('done', {});
+      const rawLog = readJson<WorkoutLogEntry[]>('log', []);
+      const storedLog = Array.isArray(rawLog) ? rawLog : [];
+      const rawDone = readJson<Record<string, boolean>>('done', {});
+      const storedDone =
+        rawDone && typeof rawDone === 'object' ? rawDone : {};
       const storedSession = readJson<WorkoutSession | null>('ses', null);
-      const storedMacro = readJson<MacroInput>('macro', DEFAULT_MACRO_INPUT);
+      const rawMacro = readJson<Partial<MacroInput>>('macro', DEFAULT_MACRO_INPUT);
+      const storedMacro: MacroInput = {
+        ...DEFAULT_MACRO_INPUT,
+        ...(rawMacro && typeof rawMacro === 'object' ? rawMacro : {}),
+      };
       const storedModel = readString('model', 'athlete');
       const validModel: UnifiedModelId =
         storedModel === 'anatomy' ||
@@ -213,7 +224,10 @@ export function GymApp() {
       .catch(() => {});
 
     if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
-      navigator.serviceWorker.register(assetUrl('sw.js')).catch(() => {});
+      navigator.serviceWorker
+        .register(assetUrl('sw.js'), { updateViaCache: 'none' })
+        .then((reg) => reg.update().catch(() => {}))
+        .catch(() => {});
     }
 
     return () => {
