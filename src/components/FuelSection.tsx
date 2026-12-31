@@ -13,6 +13,7 @@ import {
 interface Props {
   macroInput: MacroInput;
   macros: MacroTargets;
+  planGoalLabel: string;
   onChangeInput: (next: MacroInput) => void;
   onOpenSplit: (splitId: string) => void;
   onToast: (msg: string) => void;
@@ -28,6 +29,7 @@ const ACTIVITY_OPTIONS = [
 export function FuelSection({
   macroInput,
   macros,
+  planGoalLabel,
   onChangeInput,
   onOpenSplit,
   onToast,
@@ -95,7 +97,12 @@ export function FuelSection({
   return (
     <section id="fuel" className="sec fuel-sec">
       <div className="w">
-        <p className="ey">Fuel Studio · Live Macros &amp; 10-Min Kitchen</p>
+        <div className="fuel-ey-row">
+          <p className="ey">Fuel Studio · Synced Macros &amp; 10-Min Kitchen</p>
+          <span className="fuel-sync-badge">
+            Synced with Blueprint · {planGoalLabel}
+          </span>
+        </div>
         <h2 className="h2">Dial in your calories, protein, and 10-minute meals.</h2>
         <p className="sub">
           Mifflin-St Jeor targets synced to your training split—paired with 12

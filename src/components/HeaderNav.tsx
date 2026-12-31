@@ -25,8 +25,8 @@ export function HeaderNav({ onOpenSearch }: HeaderNavProps) {
           Gym for Free
         </a>
         <nav>
-          <a href="#lab">Form Lab</a>
-          <a href="#plan">Plan</a>
+          <a href="#hero">Studio</a>
+          <a href="#plan">Blueprint</a>
           <a href="#fuel">Fuel</a>
           <a href="#train">Train</a>
           <a href="#library">Library</a>

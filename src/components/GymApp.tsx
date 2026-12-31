@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FaqSection } from '@/components/FaqSection';
 import { FirstDaySection } from '@/components/FirstDaySection';
-import { FormLabSection } from '@/components/FormLabSection';
 import { FuelSection } from '@/components/FuelSection';
 import { HeaderNav } from '@/components/HeaderNav';
 import { HeroAnatomy } from '@/components/HeroAnatomy';
@@ -15,16 +14,18 @@ import { TrainSection } from '@/components/TrainSection';
 import { EXERCISE_BY_ID, EXERCISES } from '@/data/exercises';
 import {
   DEFAULT_MACRO_INPUT,
+  PLAN_GOAL_TO_MACRO_GOAL,
   SITE_X_URL,
   computeMacroTargets,
-  resolveFormLabId,
+  getFormLabMuscleId,
   type FormLabCatalogItem,
   type MacroInput,
+  type UnifiedModelId,
 } from '@/data/programs';
 import { assetUrl } from '@/lib/assets';
 import { playRestChime, primeAudioContext } from '@/lib/audio';
 import type { FigureEngine } from '@/lib/figureEngine';
-import { generateWeeklyPlan, weekDayKey } from '@/lib/planner';
+import { GOAL_TITLES, generateWeeklyPlan, weekDayKey } from '@/lib/planner';
 import {
   buildWorkoutSession,
   firstUnfinishedSetIndex,
@@ -88,11 +89,12 @@ export function GymApp() {
   }>({ open: false, payload: null });
   const [activeNavSection, setActiveNavSection] = useState('hero');
 
-  // Integrated Form Lab, Curated Splits & Fuel Studio state
+  // Unified 4-model Studio, Curated Split Presets & Synced Fuel Studio state
+  const [modelKind, setModelKind] = useState<UnifiedModelId>('athlete');
   const [formLabCatalog, setFormLabCatalog] = useState<FormLabCatalogItem[]>([]);
-  const [formLabId, setFormLabId] = useState('barbell-bench-press');
-  const [planTab, setPlanTab] = useState<'builder' | 'splits'>('builder');
+  const [activeFormLabId, setActiveFormLabId] = useState<string | null>(null);
   const [selectedSplitId, setSelectedSplitId] = useState<string | null>(null);
+  const [appliedSplitTitle, setAppliedSplitTitle] = useState<string | null>(null);
   const [macroInput, setMacroInput] = useState<MacroInput>(DEFAULT_MACRO_INPUT);
   const macros = useMemo(() => computeMacroTargets(macroInput), [macroInput]);
 
@@ -172,6 +174,13 @@ export function GymApp() {
       const storedDone = readJson<Record<string, boolean>>('done', {});
       const storedSession = readJson<WorkoutSession | null>('ses', null);
       const storedMacro = readJson<MacroInput>('macro', DEFAULT_MACRO_INPUT);
+      const storedModel = readString('model', 'athlete');
+      const validModel: UnifiedModelId =
+        storedModel === 'anatomy' ||
+        storedModel === 'lab-f' ||
+        storedModel === 'lab-m'
+          ? storedModel
+          : 'athlete';
 
       const hashPlan = decodePlanFromHash(window.location.hash);
       if (hashPlan) {
@@ -187,6 +196,7 @@ export function GymApp() {
         }
       }
 
+      setModelKind(validModel);
       setWeek(storedWeek);
       setUnit(storedUnit);
       setLog(storedLog);
@@ -249,6 +259,11 @@ export function GymApp() {
     writeJson('macro', macroInput);
   }, [hydrated, macroInput]);
 
+  useEffect(() => {
+    if (!hydrated) return;
+    writeString('model', modelKind);
+  }, [hydrated, modelKind]);
+
   // Global keyboard shortcuts: Cmd/Ctrl+K or '/' to open search
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -272,7 +287,7 @@ export function GymApp() {
 
   // Mobile bottom nav active section observer
   useEffect(() => {
-    const ids = ['hero', 'lab', 'plan', 'fuel', 'train'];
+    const ids = ['hero', 'plan', 'fuel', 'train'];
     const obs = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -315,6 +330,13 @@ export function GymApp() {
     (updater: (prev: PlanConfig) => PlanConfig) => {
       setConfig((prev) => {
         const next = updater(prev);
+        // Keep Fuel Studio goal in lockstep when Blueprint goal changes
+        if (next.goal !== prev.goal) {
+          const syncedMacroGoal = PLAN_GOAL_TO_MACRO_GOAL[next.goal];
+          setMacroInput((m) =>
+            m.goal === syncedMacroGoal ? m : { ...m, goal: syncedMacroGoal }
+          );
+        }
         // Refresh active session if no sets are logged yet
         setSession((cur) => {
           const anyLogged = cur.exercises.some((ex) => ex.sets.some((s) => s.ok));
@@ -332,7 +354,25 @@ export function GymApp() {
     setHeroMode('m');
     setSelectedMuscle(id);
     setActiveExerciseId(null);
+    setActiveFormLabId(null);
   }, []);
+
+  const handleSelectFormLabClip = useCallback(
+    (clipId: string | null, preferredModel?: UnifiedModelId) => {
+      setHeroMode('m');
+      setActiveFormLabId(clipId);
+      if (preferredModel) {
+        setModelKind(preferredModel);
+      }
+      if (clipId) {
+        const found = formLabCatalog.find((c) => c.id === clipId);
+        if (found) {
+          setSelectedMuscle(getFormLabMuscleId(found));
+        }
+      }
+    },
+    [formLabCatalog]
+  );
 
   const handleShowExercise = useCallback((exerciseId: string) => {
     const ex = EXERCISE_BY_ID[exerciseId];
@@ -343,6 +383,7 @@ export function GymApp() {
       prev !== 'all' && prev !== ex.equipment ? 'all' : prev
     );
     setActiveExerciseId(ex.id);
+    setActiveFormLabId(null);
     document.getElementById('hero')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
 
@@ -561,30 +602,7 @@ export function GymApp() {
     setOpenExIdx(0);
   }, []);
 
-  const handleCompareInFormLab = useCallback(
-    (exerciseId: string, exerciseName: string) => {
-      const target = resolveFormLabId(exerciseId, exerciseName);
-      const exact = formLabCatalog.find((c) => c.id === target);
-      if (exact) {
-        setFormLabId(exact.id);
-      } else {
-        const lower = exerciseName.toLowerCase();
-        const fuzzy = formLabCatalog.find(
-          (c) =>
-            c.name.toLowerCase().includes(lower) ||
-            lower.includes(c.name.toLowerCase())
-        );
-        setFormLabId(fuzzy?.id ?? 'barbell-bench-press');
-      }
-      document
-        .getElementById('lab')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    },
-    [formLabCatalog]
-  );
-
   const handleOpenSplitFromFuel = useCallback((splitId: string) => {
-    setPlanTab('splits');
     setSelectedSplitId(splitId);
     document
       .getElementById('plan')
@@ -601,12 +619,14 @@ export function GymApp() {
       } else if (action.kind === 'exercise') {
         handleShowExercise(action.id);
       } else if (action.kind === 'formlab') {
-        setFormLabId(action.id);
+        handleSelectFormLabClip(
+          action.id,
+          modelKind === 'lab-m' ? 'lab-m' : 'lab-f'
+        );
         document
-          .getElementById('lab')
+          .getElementById('hero')
           ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       } else if (action.kind === 'split') {
-        setPlanTab('splits');
         setSelectedSplitId(action.id);
         document
           .getElementById('plan')
@@ -618,7 +638,7 @@ export function GymApp() {
         setOpenResourceIndex(action.index);
       }
     },
-    [handleSelectMuscle, handleShowExercise]
+    [handleSelectMuscle, handleShowExercise, handleSelectFormLabClip, modelKind]
   );
 
   const handleResetHeroForGenericShare = useCallback(() => {
@@ -640,8 +660,11 @@ export function GymApp() {
         <HeroAnatomy
           engineRef={engineRef}
           canvasRef={figureCanvasRef}
+          modelKind={modelKind}
           selectedMuscle={selectedMuscle}
           activeExerciseId={activeExerciseId}
+          activeFormLabId={activeFormLabId}
+          formLabCatalog={formLabCatalog}
           equipmentFilter={equipmentFilter}
           heroMode={heroMode}
           guidedActive={guidedActive}
@@ -650,23 +673,18 @@ export function GymApp() {
           unit={unit}
           session={session}
           log={log}
+          onChangeModelKind={setModelKind}
           onSelectMuscle={handleSelectMuscle}
           onSelectExercise={setActiveExerciseId}
+          onSelectFormLabClip={handleSelectFormLabClip}
           onChangeEquipmentFilter={setEquipmentFilter}
           onChangeHeroMode={setHeroMode}
           onSurpriseExercise={handleSurpriseExercise}
           onAddToPlan={handleAddToPlan}
-          onCompareInFormLab={handleCompareInFormLab}
           onCommitGuidedSet={handleCommitGuidedSet}
           onFinishGuided={commitFinishedWorkout}
           onOpenShareCard={(payload) => setShareModal({ open: true, payload })}
           onCloseGuided={() => setGuidedActive(false)}
-        />
-
-        <FormLabSection
-          catalog={formLabCatalog}
-          selectedId={formLabId}
-          onSelectId={setFormLabId}
         />
 
         <PlanSection
@@ -674,12 +692,12 @@ export function GymApp() {
           week={week}
           completedDays={completedDays}
           hasSharedPlan={Boolean(savedPersonalConfig)}
-          planTab={planTab}
           selectedSplitId={selectedSplitId}
+          appliedSplitTitle={appliedSplitTitle}
           macros={macros}
           macroGoal={macroInput.goal}
-          onChangePlanTab={setPlanTab}
           onSelectSplitId={setSelectedSplitId}
+          onApplySplitTitle={setAppliedSplitTitle}
           onUpdateConfig={handleUpdateConfig}
           onSelectWeek={(w) => {
             setWeek(w);
@@ -701,6 +719,7 @@ export function GymApp() {
         <FuelSection
           macroInput={macroInput}
           macros={macros}
+          planGoalLabel={GOAL_TITLES[config.goal]}
           onChangeInput={setMacroInput}
           onOpenSplit={handleOpenSplitFromFuel}
           onToast={showToast}
@@ -748,7 +767,8 @@ export function GymApp() {
             organization linked here.
           </p>
           <p>
-            Gym for Free &middot; Dual 3D Studio + 684-Clip Form Lab &middot;{' '}
+            Gym for Free &middot; 4-Model 3D Studio + 684 MoCap Clips + Synced
+            Blueprint &amp; Fuel &middot;{' '}
             <a href={SITE_X_URL} target="_blank" rel="noopener noreferrer">
               Follow updates on X
             </a>{' '}
@@ -761,8 +781,7 @@ export function GymApp() {
       <nav className="mb" id="mb" aria-label="Sections">
         {[
           ['hero', 'Studio'],
-          ['lab', 'Form Lab'],
-          ['plan', 'Plan'],
+          ['plan', 'Blueprint'],
           ['fuel', 'Fuel'],
           ['train', 'Train'],
         ].map(([id, label]) => (

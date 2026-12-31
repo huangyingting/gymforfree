@@ -69,8 +69,8 @@ export function SearchDialog({
   const allEntries = useMemo<SearchEntry[]>(() => {
     const labEntries: SearchEntry[] = formLabCatalog.map((item) => ({
       title: item.name,
-      subtitle: `3D Form Lab · ${item.muscles[0]?.name ?? 'Movement'} · ${item.mistakes.length} mistake${item.mistakes.length === 1 ? '' : 's'}`,
-      searchText: `${item.name} ${item.muscles.map((m) => m.name).join(' ')} form lab mistake`.toLowerCase(),
+      subtitle: `3D MoCap · ${item.muscles[0]?.name ?? 'Movement'} · ${item.mistakes.length} mistake${item.mistakes.length === 1 ? '' : 's'}`,
+      searchText: `${item.name} ${item.muscles.map((m) => m.name).join(' ')} form lab mocap mistake`.toLowerCase(),
       action: { kind: 'formlab', id: item.id },
     }));
     return [...STATIC_ENTRIES, ...labEntries];

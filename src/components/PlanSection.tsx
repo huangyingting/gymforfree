@@ -30,12 +30,12 @@ interface PlanSectionProps {
   week: number;
   completedDays: Record<string, boolean>;
   hasSharedPlan: boolean;
-  planTab: 'builder' | 'splits';
   selectedSplitId: string | null;
+  appliedSplitTitle: string | null;
   macros: MacroTargets;
   macroGoal: MacroGoal;
-  onChangePlanTab: (tab: 'builder' | 'splits') => void;
   onSelectSplitId: (id: string | null) => void;
+  onApplySplitTitle: (title: string | null) => void;
   onUpdateConfig: (updater: (prev: PlanConfig) => PlanConfig) => void;
   onSelectWeek: (week: number) => void;
   onShowExercise: (exerciseId: string) => void;
@@ -54,12 +54,12 @@ export function PlanSection({
   week,
   completedDays,
   hasSharedPlan,
-  planTab,
   selectedSplitId,
+  appliedSplitTitle,
   macros,
   macroGoal,
-  onChangePlanTab,
   onSelectSplitId,
+  onApplySplitTitle,
   onUpdateConfig,
   onSelectWeek,
   onShowExercise,
@@ -72,6 +72,7 @@ export function PlanSection({
   const pcRef = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
   const [splitFilter, setSplitFilter] = useState<SplitFilter>('all');
+  const [showAllSplits, setShowAllSplits] = useState(false);
 
   const visibleSplits = useMemo(
     () =>
@@ -80,6 +81,10 @@ export function PlanSection({
         : TRAINING_SPLITS.filter((s) => s.categories.includes(splitFilter)),
     [splitFilter]
   );
+
+  const displayedSplits = showAllSplits
+    ? visibleSplits
+    : visibleSplits.slice(0, 4);
 
   const activeSplit: TrainingSplit | null = useMemo(
     () =>
@@ -98,15 +103,18 @@ export function PlanSection({
       lvl: split.planPreset.lvl,
       sw: {},
     }));
+    onApplySplitTitle(split.title);
     onSelectSplitId(null);
-    onChangePlanTab('builder');
-    onToast(`Loaded "${split.title}" preset into your 12-week builder`);
+    onToast(`Applied "${split.title}" to your 12-week blueprint`);
   };
 
-  const handleDownloadSplitTxt = (split: TrainingSplit) => {
+  const handleDownloadUnifiedBlueprint = (split?: TrainingSplit) => {
     const txt = buildBlueprintText(macros, macroGoal, split);
-    downloadTextFile(`GymForFree-${split.id}.txt`, txt);
-    onToast(`${split.title} blueprint downloaded!`);
+    const filename = split
+      ? `GymForFree-${split.id}.txt`
+      : `GymForFree-Blueprint-Week${week}.txt`;
+    downloadTextFile(filename, txt);
+    onToast('Unified Training + Fuel Blueprint (.txt) downloaded!');
   };
 
   const handleCopySplitPrompt = (split: TrainingSplit) => {
@@ -179,44 +187,33 @@ export function PlanSection({
       <div className="w">
         <div className="hq">
           <h2>
-            12-week builder <em>&amp; 12 curated splits</em>
+            Your 12-week <em>training blueprint</em>
           </h2>
           <p className="sub">
-            Dial in your adaptive 12-week schedule or grab any of 12 proven
-            weekly splits—all free with one-click builder import and blueprint
-            export.
+            Start from any of 12 proven split templates or customize every dial
+            below—synced live with your weekly muscle volume, 3D exercise demos,
+            and daily macro targets.
           </p>
-          <div className="plan-mode-tabs" role="tablist" aria-label="Planning mode">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={planTab === 'builder'}
-              className={planTab === 'builder' ? 'on' : ''}
-              onClick={() => onChangePlanTab('builder')}
-            >
-              Custom 12-Week Builder
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={planTab === 'splits'}
-              className={planTab === 'splits' ? 'on' : ''}
-              onClick={() => onChangePlanTab('splits')}
-            >
-              12 Curated Splits
-            </button>
-          </div>
         </div>
 
-        {planTab === 'splits' ? (
-          <div className="splits-wrap">
+        {/* Integrated Quick-Start Split Templates Strip */}
+        <div className="preset-strip">
+          <div className="preset-strip-hd">
+            <div className="preset-strip-title">
+              <span className="ey">Quick-Start Templates · 12 Proven Splits</span>
+              {appliedSplitTitle ? (
+                <span className="preset-active-pill">
+                  Active template: {appliedSplitTitle}
+                </span>
+              ) : null}
+            </div>
             <div className="splits-filter" role="tablist" aria-label="Filter training splits">
               {(
                 [
-                  ['all', 'All 12 Splits'],
+                  ['all', 'All 12'],
                   ['gym', 'Full Gym'],
-                  ['home', 'Home & Dumbbells'],
-                  ['lean', 'Fat Loss / Lean'],
+                  ['home', 'Home & DB'],
+                  ['lean', 'Lean / Cut'],
                 ] as const
               ).map(([k, lbl]) => (
                 <button
@@ -225,53 +222,79 @@ export function PlanSection({
                   role="tab"
                   aria-selected={splitFilter === k}
                   className={splitFilter === k ? 'on' : ''}
-                  onClick={() => setSplitFilter(k)}
+                  onClick={() => {
+                    setSplitFilter(k);
+                    setShowAllSplits(false);
+                  }}
                 >
                   {lbl}
                 </button>
               ))}
             </div>
-
-            <div className="splits-grid">
-              {visibleSplits.map((split) => (
-                <article
-                  key={split.id}
-                  className="split-card"
-                  onClick={() => onSelectSplitId(split.id)}
-                >
-                  <div
-                    className="split-banner"
-                    style={{
-                      background: `linear-gradient(135deg, ${split.accentFrom}33 0%, ${split.accentTo}22 55%, rgba(16,18,24,0.92) 100%)`,
-                      borderBottom: `1px solid ${split.accentFrom}44`,
-                    }}
-                  >
-                    <span
-                      className="split-badge"
-                      style={{ color: split.accentFrom, borderColor: `${split.accentFrom}66` }}
-                    >
-                      {split.badge}
-                    </span>
-                    <span className="split-time">{split.time}</span>
-                  </div>
-                  <div className="split-body">
-                    <h3>{split.title}</h3>
-                    <div className="split-tags">
-                      <span>{split.days}</span>
-                      <span>{split.place}</span>
-                      <span>{split.goal}</span>
-                    </div>
-                    <p>{split.desc}</p>
-                    <div className="split-foot">
-                      <span>{split.schedule.length} training blocks</span>
-                      <strong>Inspect &amp; load &rarr;</strong>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
           </div>
-        ) : (
+
+          <div className="preset-grid">
+            {displayedSplits.map((split) => (
+              <article
+                key={split.id}
+                className={`split-card compact${appliedSplitTitle === split.title ? ' active' : ''}`}
+                onClick={() => onSelectSplitId(split.id)}
+              >
+                <div
+                  className="split-banner"
+                  style={{
+                    background: `linear-gradient(135deg, ${split.accentFrom}28 0%, ${split.accentTo}1a 55%, rgba(16,18,24,0.92) 100%)`,
+                    borderBottom: `1px solid ${split.accentFrom}38`,
+                  }}
+                >
+                  <span
+                    className="split-badge"
+                    style={{ color: split.accentFrom, borderColor: `${split.accentFrom}55` }}
+                  >
+                    {split.badge}
+                  </span>
+                  <span className="split-time">{split.days}</span>
+                </div>
+                <div className="split-body">
+                  <h3>{split.title}</h3>
+                  <div className="split-tags">
+                    <span>{split.place}</span>
+                    <span>{split.time}</span>
+                    <span>{split.goal}</span>
+                  </div>
+                  <div className="split-foot">
+                    <button
+                      type="button"
+                      className="split-apply-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleLoadSplitIntoBuilder(split);
+                      }}
+                    >
+                      Apply preset
+                    </button>
+                    <strong>Details &rarr;</strong>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          {visibleSplits.length > 4 && (
+            <div className="preset-more-wrap">
+              <button
+                type="button"
+                className="preset-more-btn"
+                onClick={() => setShowAllSplits((v) => !v)}
+              >
+                {showAllSplits
+                  ? 'Collapse split gallery'
+                  : `Browse all ${visibleSplits.length} curated splits ↓`}
+              </button>
+            </div>
+          )}
+        </div>
+
         <div className="pl">
           <div className="qs cd1" id="qs">
             {PLAN_QUESTIONS.map((q) => (
@@ -283,12 +306,13 @@ export function PlanSection({
                       key={opt.value}
                       type="button"
                       aria-pressed={config[q.key] === opt.value}
-                      onClick={() =>
+                      onClick={() => {
+                        onApplySplitTitle(null);
                         onUpdateConfig((prev) => ({
                           ...prev,
                           [q.key]: opt.value,
-                        }))
-                      }
+                        }));
+                      }}
                     >
                       {opt.label}
                     </button>
@@ -312,6 +336,13 @@ export function PlanSection({
                 <div className="big">{GOAL_TITLES[config.goal]}</div>
               </div>
               <div className="pb2">
+                <button
+                  type="button"
+                  className="bt gh sm"
+                  onClick={() => handleDownloadUnifiedBlueprint()}
+                >
+                  Blueprint (.txt)
+                </button>
                 <button
                   type="button"
                   className="bt gh sm"
@@ -355,6 +386,20 @@ export function PlanSection({
                   Reset {swapCount} {swapCount === 1 ? 'swap' : 'swaps'}
                 </button>
               ) : null}
+            </div>
+
+            {/* Embedded Synced Daily Fuel Ribbon */}
+            <div className="plan-fuel-ribbon">
+              <div className="pfr-nums">
+                <span className="pfr-lbl">Synced Daily Fuel</span>
+                <strong>{macros.kcal.toLocaleString()} kcal</strong>
+                <span className="pfr-m p">{macros.protein}g P</span>
+                <span className="pfr-m c">{macros.carbs}g C</span>
+                <span className="pfr-m f">{macros.fat}g F</span>
+              </div>
+              <a href="#fuel" className="pfr-link">
+                Tune macros &amp; meals &rarr;
+              </a>
             </div>
 
             <div className="wks" role="group" aria-label="Week">
@@ -489,7 +534,6 @@ export function PlanSection({
             })}
           </div>
         </div>
-        )}
       </div>
 
       {activeSplit ? (
@@ -545,12 +589,12 @@ export function PlanSection({
                 className="bt"
                 onClick={() => handleLoadSplitIntoBuilder(activeSplit)}
               >
-                Load into 12-Week Builder
+                Apply to 12-Week Blueprint
               </button>
               <button
                 type="button"
                 className="bt gh"
-                onClick={() => handleDownloadSplitTxt(activeSplit)}
+                onClick={() => handleDownloadUnifiedBlueprint(activeSplit)}
               >
                 Download Blueprint (.txt)
               </button>

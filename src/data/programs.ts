@@ -1,8 +1,51 @@
-import type { DaysKey, EquipmentKey, GoalKey, LevelKey } from '@/types/gym';
+import type {
+  DaysKey,
+  EquipmentKey,
+  GoalKey,
+  LevelKey,
+  MuscleId,
+} from '@/types/gym';
 
 export type SplitFilter = 'all' | 'gym' | 'home' | 'lean';
 export type MacroGoal = 'cut' | 'recomp' | 'bulk';
 export type MacroUnit = 'metric' | 'imperial';
+export type UnifiedModelId = 'athlete' | 'anatomy' | 'lab-f' | 'lab-m';
+
+export const PLAN_GOAL_TO_MACRO_GOAL: Record<GoalKey, MacroGoal> = {
+  m: 'bulk',
+  s: 'recomp',
+  h: 'cut',
+};
+
+export const FORMLAB_MUSCLE_TO_STUDIO_ID: Record<string, MuscleId> = {
+  Chest: 1,
+  'Front Delts': 2,
+  'Side Delts': 2,
+  'Rear Delts': 2,
+  Traps: 3,
+  Neck: 3,
+  Biceps: 4,
+  Triceps: 5,
+  Forearms: 6,
+  Core: 7,
+  Obliques: 8,
+  Lats: 9,
+  'Lower Back': 10,
+  Glutes: 11,
+  Abductors: 11,
+  Quads: 12,
+  Hamstrings: 13,
+  Adductors: 14,
+  Calves: 15,
+  'Upper Back': 16,
+  'Hip Flexors': 17,
+  Tibialis: 18,
+};
+
+export function getFormLabMuscleId(item: FormLabCatalogItem): MuscleId {
+  const top = item.muscles[0]?.name ?? '';
+  return FORMLAB_MUSCLE_TO_STUDIO_ID[top] ?? 1;
+}
 
 export interface FormLabCatalogItem {
   id: string;
@@ -143,6 +186,26 @@ export function resolveFormLabId(studioId: string, studioName: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
+}
+
+export function findMatchingFormLabItem(
+  studioId: string,
+  studioName: string,
+  catalog: FormLabCatalogItem[]
+): FormLabCatalogItem | null {
+  if (!catalog.length) return null;
+  const direct = resolveFormLabId(studioId, studioName);
+  const exact = catalog.find((c) => c.id === direct);
+  if (exact) return exact;
+  const norm = studioName.toLowerCase();
+  return (
+    catalog.find(
+      (c) =>
+        c.name.toLowerCase() === norm ||
+        c.name.toLowerCase().includes(norm) ||
+        norm.includes(c.name.toLowerCase())
+    ) ?? null
+  );
 }
 
 export const TRAINING_SPLITS: TrainingSplit[] = [
